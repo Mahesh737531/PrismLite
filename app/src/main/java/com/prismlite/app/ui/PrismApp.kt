@@ -9,14 +9,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.prismlite.app.model.ProfileStore
 import com.prismlite.app.model.SettingsStore
+import com.prismlite.app.model.StreamHistory
 import com.prismlite.app.model.StreamSettings
 
 enum class Screen { HOME, LIVE, VIDEO, PHOTO, CONNECT, STUDIO, SETTINGS }
 
 @Composable
-fun PrismApp() {
-    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+fun PrismApp(initialScreen: String? = null) {
+    var screen by rememberSaveable {
+        mutableStateOf(
+            when (initialScreen) {
+                "LIVE" -> Screen.LIVE
+                "STUDIO" -> Screen.STUDIO
+                else -> Screen.HOME
+            }
+        )
+    }
     val context = LocalContext.current
     var settings by remember { mutableStateOf(SettingsStore.load(context)) }
 
@@ -44,7 +54,11 @@ fun PrismApp() {
             )
             Screen.SETTINGS -> SettingsScreen(
                 onBack = { screen = Screen.HOME },
-                onReset = { updateSettings(StreamSettings()) }
+                onReset = {
+                    updateSettings(StreamSettings())
+                    StreamHistory.clear(context)
+                    ProfileStore.save(context, emptyList())
+                }
             )
         }
     }

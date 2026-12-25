@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">PrismLite</string>
+    <string name="shortcut_live">Go live</string>
+    <string name="shortcut_studio">My Studio</string>
 </resources>

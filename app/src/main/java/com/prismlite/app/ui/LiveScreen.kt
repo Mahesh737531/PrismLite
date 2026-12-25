@@ -180,6 +180,8 @@ fun LiveScreen(
     var lastBytes by remember { mutableStateOf(0L) }
     var netLabel by remember { mutableStateOf("") }
     var batteryPct by remember { mutableStateOf(-1) }
+    var exposureMin by remember { mutableStateOf(0) }
+    var exposureMax by remember { mutableStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -432,6 +434,10 @@ fun LiveScreen(
         }
         rtmpCamera.startPreview(facing)
         rtmpCamera.setZoom(settings.zoom)
+        runCatching {
+            exposureMin = rtmpCamera.getMinExposure()
+            exposureMax = rtmpCamera.getMaxExposure()
+        }
         runCatching { applyFilter(settings.filter) }
         preparedKey = configKey()
         return true
@@ -616,6 +622,10 @@ fun LiveScreen(
         }
     }
 
+    LaunchedEffect(settings.exposure) {
+        runCatching { rtmpCamera.setExposure(settings.exposure) }
+    }
+
     LaunchedEffect(settings.autoFocus) {
         runCatching {
             if (settings.autoFocus) rtmpCamera.enableAutoFocus() else rtmpCamera.disableAutoFocus()
@@ -658,6 +668,7 @@ fun LiveScreen(
 
     LaunchedEffect(countdown) {
         if (countdown > 0) {
+            beep()
             delay(1000)
             countdown -= 1
             if (countdown == 0) startStreamNow()
@@ -996,6 +1007,8 @@ fun LiveScreen(
                 settings = settings,
                 onSettingsChange = onSettingsChange,
                 isStreaming = isStreaming,
+                exposureMin = exposureMin,
+                exposureMax = exposureMax,
                 onLiveBitrateChange = { kbps ->
                     if (rtmpCamera.isStreaming) rtmpCamera.setVideoBitrateOnFly(kbps * 1000)
                 }
@@ -1044,6 +1057,8 @@ private fun StreamSettingsSheet(
     settings: StreamSettings,
     onSettingsChange: (StreamSettings) -> Unit,
     isStreaming: Boolean,
+    exposureMin: Int,
+    exposureMax: Int,
     onLiveBitrateChange: (Int) -> Unit
 ) {
     var showKey by remember { mutableStateOf(false) }
@@ -1260,6 +1275,16 @@ private fun StreamSettingsSheet(
             valueRange = 0f..1f
         )
         Spacer(Modifier.height(8.dp))
+
+        if (exposureMax > exposureMin) {
+            Text("Exposure: ${settings.exposure}", color = PrismMuted, fontSize = 12.sp)
+            Slider(
+                value = settings.exposure.toFloat(),
+                onValueChange = { onSettingsChange(settings.copy(exposure = it.toInt())) },
+                valueRange = exposureMin.toFloat()..exposureMax.toFloat()
+            )
+            Spacer(Modifier.height(6.dp))
+        }
 
         ToggleRow(
             title = "Echo canceler",

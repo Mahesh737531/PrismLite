@@ -30,6 +30,9 @@ object StreamHistory {
     }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("entries", "").apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("entries", "")
+            .putInt("count", 0)
+            .apply()
     }
 }

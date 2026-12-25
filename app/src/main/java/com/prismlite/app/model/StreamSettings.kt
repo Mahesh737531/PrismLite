@@ -42,7 +42,8 @@ data class StreamSettings(
     val showStats: Boolean = false,
     val filterLevel: Float = 1f,
     val protocol: String = "RTMP",
-    val maxRecordings: Int = 0
+    val maxRecordings: Int = 0,
+    val exposure: Int = 0
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
