@@ -22,7 +22,11 @@ data class StreamSettings(
     val overlayPosition: String = "bottom",
     val overlayColor: String = "white",
     val beep: Boolean = true,
-    val vibrate: Boolean = true
+    val vibrate: Boolean = true,
+    val countdownSeconds: Int = 3,
+    val autoRecord: Boolean = false,
+    val saveToGallery: Boolean = true,
+    val keepScreenOn: Boolean = true
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
@@ -33,3 +37,4 @@ val AUTO_STOP_OPTIONS = listOf(0, 5, 15, 30)
 val OVERLAY_SIZE_OPTIONS = listOf(12, 16, 24)
 val OVERLAY_POSITION_OPTIONS = listOf("top", "bottom")
 val OVERLAY_COLOR_OPTIONS = listOf("white", "black", "yellow")
+val COUNTDOWN_OPTIONS = listOf(3, 5, 10)

@@ -1,7 +1,9 @@
 package com.prismlite.app.ui
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.Context
+import android.provider.MediaStore
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -87,9 +89,11 @@ import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
 import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
 import com.prismlite.app.model.OVERLAY_SIZE_OPTIONS
 import com.prismlite.app.model.CODEC_OPTIONS
+import com.prismlite.app.model.COUNTDOWN_OPTIONS
 import com.prismlite.app.model.FILTER_OPTIONS
 import com.prismlite.app.model.FPS_OPTIONS
 import com.prismlite.app.model.RESOLUTION_OPTIONS
+import com.prismlite.app.model.StreamHistory
 import com.prismlite.app.model.StreamSettings
 import com.prismlite.app.ui.theme.PrismMuted
 import com.prismlite.app.ui.theme.PrismPink
@@ -98,6 +102,9 @@ import com.prismlite.app.ui.theme.PrismSurfaceVariant
 import com.prismlite.app.ui.theme.PrismViolet
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.delay
 
 private fun resolutionSize(resolution: String): Pair<Int, Int> = when (resolution) {
@@ -138,6 +145,7 @@ fun LiveScreen(
     var bytesSent by remember { mutableStateOf(0L) }
     var droppedFrames by remember { mutableStateOf(0L) }
     var congested by remember { mutableStateOf(false) }
+    var recordFile by remember { mutableStateOf<File?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -219,6 +227,69 @@ fun LiveScreen(
         }
     }
 
+    fun saveToGallery(file: File, mime: String) {
+        if (!settings.saveToGallery) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        runCatching {
+            val isVideo = mime.startsWith("video")
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    if (isVideo) "Movies/PrismLite" else "Pictures/PrismLite"
+                )
+            }
+            val collection =
+                if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val uri = context.contentResolver.insert(collection, values)
+            uri?.let { outUri ->
+                context.contentResolver.openOutputStream(outUri)?.use { out ->
+                    file.inputStream().use { input -> input.copyTo(out) }
+                }
+            }
+        }
+    }
+
+    fun startRecording() {
+        if (rtmpCamera.isRecording) return
+        val dir = File(context.getExternalFilesDir(null), "recordings").apply { mkdirs() }
+        val file = File(dir, "PRISM_${System.currentTimeMillis()}.mp4")
+        try {
+            rtmpCamera.startRecord(file.absolutePath) { recordStatus ->
+                isRecording = recordStatus == RecordController.Status.RECORDING
+            }
+            recordFile = file
+            isRecording = true
+            isPaused = false
+            status = "Recording…"
+        } catch (e: Exception) {
+            status = "Record failed: ${e.message}"
+        }
+    }
+
+    fun stopRecording() {
+        runCatching { rtmpCamera.stopRecord() }
+        isRecording = false
+        isPaused = false
+        status = "Recording stopped"
+        recordFile?.let { file ->
+            saveToGallery(file, "video/mp4")
+        }
+        recordFile = null
+    }
+
+    fun addHistory() {
+        if (elapsed > 0) {
+            val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
+            StreamHistory.add(
+                context,
+                "$stamp · ${formatElapsed(elapsed)} · ${settings.resolution} · ${settings.codec}"
+            )
+        }
+    }
+
     fun applyFilter(name: String) {
         val gl = rtmpCamera.getGlInterface()
         when (name) {
@@ -238,6 +309,7 @@ fun LiveScreen(
                     FileOutputStream(file).use { out ->
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                     }
+                    saveToGallery(file, "image/png")
                     status = "Photo saved"
                 }
             }
@@ -307,6 +379,7 @@ fun LiveScreen(
             status = "Connecting…"
             beep()
             vibrateNow()
+            if (settings.autoRecord) startRecording()
         } catch (e: Exception) {
             status = "Start failed: ${e.message}"
         }
@@ -316,8 +389,8 @@ fun LiveScreen(
         if (hasPermissions) prepareStream()
     }
 
-    LaunchedEffect(isStreaming, isRecording) {
-        view.keepScreenOn = isStreaming || isRecording
+    LaunchedEffect(isStreaming, isRecording, settings.keepScreenOn) {
+        view.keepScreenOn = settings.keepScreenOn && (isStreaming || isRecording)
     }
 
     LaunchedEffect(isStreaming) {
@@ -371,6 +444,7 @@ fun LiveScreen(
     LaunchedEffect(elapsed) {
         if (settings.autoStopMinutes > 0 && isStreaming && elapsed >= settings.autoStopMinutes * 60) {
             runCatching { rtmpCamera.stopStream() }
+            addHistory()
             isStreaming = false
             status = "Auto-stopped after ${settings.autoStopMinutes} min"
         }
@@ -562,23 +636,7 @@ fun LiveScreen(
                 horizontalArrangement = Arrangement.spacedBy(28.dp)
             ) {
                 IconButton(onClick = {
-                    if (rtmpCamera.isRecording) {
-                        rtmpCamera.stopRecord()
-                        isRecording = false
-                        status = "Recording stopped"
-                    } else {
-                        val dir = File(context.getExternalFilesDir(null), "recordings").apply { mkdirs() }
-                        val file = File(dir, "PRISM_${System.currentTimeMillis()}.mp4")
-                        try {
-                            rtmpCamera.startRecord(file.absolutePath) { recordStatus ->
-                                isRecording = recordStatus == RecordController.Status.RECORDING
-                            }
-                            isRecording = true
-                            status = "Recording…"
-                        } catch (e: Exception) {
-                            status = "Record failed: ${e.message}"
-                        }
-                    }
+                    if (rtmpCamera.isRecording) stopRecording() else startRecording()
                 }) {
                     Icon(
                         Icons.Outlined.FiberManualRecord,
@@ -598,6 +656,7 @@ fun LiveScreen(
                                     .onFailure { status = "Stop error: ${it.message}" }
                                 beep()
                                 vibrateNow()
+                                addHistory()
                                 isStreaming = false
                                 countdown = 0
                                 preparedKey = null
@@ -606,8 +665,8 @@ fun LiveScreen(
                                 countdown = 0
                                 status = "Cancelled"
                             } else if (settings.countdown) {
-                                status = "Starting in 3…"
-                                countdown = 3
+                                status = "Starting in ${settings.countdownSeconds}…"
+                                countdown = settings.countdownSeconds
                             } else {
                                 startStreamNow()
                             }
@@ -863,9 +922,38 @@ private fun StreamSettingsSheet(
         )
         ToggleRow(
             title = "Countdown before going live",
-            subtitle = "3 second countdown when you press LIVE",
+            subtitle = "Countdown when you press LIVE",
             checked = settings.countdown,
             onChange = { onSettingsChange(settings.copy(countdown = it)) }
+        )
+        if (settings.countdown) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                COUNTDOWN_OPTIONS.forEach { option ->
+                    FilterChip(
+                        selected = settings.countdownSeconds == option,
+                        onClick = { onSettingsChange(settings.copy(countdownSeconds = option)) },
+                        label = { Text("${option}s") }
+                    )
+                }
+            }
+        }
+        ToggleRow(
+            title = "Auto record when live starts",
+            subtitle = "Start MP4 recording together with the stream",
+            checked = settings.autoRecord,
+            onChange = { onSettingsChange(settings.copy(autoRecord = it)) }
+        )
+        ToggleRow(
+            title = "Save to gallery",
+            subtitle = "Copy recordings and photos to Movies / Pictures/PrismLite",
+            checked = settings.saveToGallery,
+            onChange = { onSettingsChange(settings.copy(saveToGallery = it)) }
+        )
+        ToggleRow(
+            title = "Keep screen on",
+            subtitle = "Keep the screen on while streaming or recording",
+            checked = settings.keepScreenOn,
+            onChange = { onSettingsChange(settings.copy(keepScreenOn = it)) }
         )
         Spacer(Modifier.height(10.dp))
 

@@ -29,7 +29,11 @@ object SettingsStore {
             overlayPosition = p.getString("overlayPosition", "bottom") ?: "bottom",
             overlayColor = p.getString("overlayColor", "white") ?: "white",
             beep = p.getBoolean("beep", true),
-            vibrate = p.getBoolean("vibrate", true)
+            vibrate = p.getBoolean("vibrate", true),
+            countdownSeconds = p.getInt("countdownSeconds", 3),
+            autoRecord = p.getBoolean("autoRecord", false),
+            saveToGallery = p.getBoolean("saveToGallery", true),
+            keepScreenOn = p.getBoolean("keepScreenOn", true)
         )
     }
 
@@ -57,6 +61,10 @@ object SettingsStore {
             .putString("overlayColor", s.overlayColor)
             .putBoolean("beep", s.beep)
             .putBoolean("vibrate", s.vibrate)
+            .putInt("countdownSeconds", s.countdownSeconds)
+            .putBoolean("autoRecord", s.autoRecord)
+            .putBoolean("saveToGallery", s.saveToGallery)
+            .putBoolean("keepScreenOn", s.keepScreenOn)
             .apply()
     }
 }

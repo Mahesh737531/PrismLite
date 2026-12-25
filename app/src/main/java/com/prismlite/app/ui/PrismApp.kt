@@ -42,7 +42,10 @@ fun PrismApp() {
                 onSettingsChange = updateSettings,
                 onBack = { screen = Screen.HOME }
             )
-            Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME })
+            Screen.SETTINGS -> SettingsScreen(
+                onBack = { screen = Screen.HOME },
+                onReset = { updateSettings(StreamSettings()) }
+            )
         }
     }
 }
