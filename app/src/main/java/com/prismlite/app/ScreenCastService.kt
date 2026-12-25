@@ -91,21 +91,24 @@ class ScreenCastService : Service(), ConnectChecker {
         }
     }
 
-    private fun startForegroundCompat() {
-        val stopIntent = Intent(this, ScreenCastService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val stopPending = PendingIntent.getService(
-            this, 1, stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    private fun buildNotification(text: String) = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_menu_camera)
+        .setContentTitle("PrismLite screen cast")
+        .setContentText(text)
+        .setOngoing(true)
+        .addAction(
+            android.R.drawable.ic_menu_close_clear_cancel,
+            "Stop",
+            PendingIntent.getService(
+                this, 1,
+                Intent(this, ScreenCastService::class.java).apply { action = ACTION_STOP },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         )
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            .setContentTitle("PrismLite screen cast")
-            .setContentText("Streaming the screen")
-            .setOngoing(true)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPending)
-            .build()
+        .build()
+
+    private fun startForegroundCompat() {
+        val notification = buildNotification("Starting screen cast")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFY_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
@@ -191,6 +194,10 @@ class ScreenCastService : Service(), ConnectChecker {
 
     private fun notifyStatus(text: String, streaming: Boolean) {
         listener?.invoke(text, streaming)
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(NOTIFY_ID, buildNotification(text))
+        }
     }
 
     override fun onDestroy() {

@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.media.ToneGenerator
 import android.os.BatteryManager
+import android.os.StatFs
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -300,8 +301,22 @@ fun LiveScreen(
         }
     }
 
+    fun freeSpaceMb(): Long {
+        return try {
+            val dir = context.getExternalFilesDir(null) ?: context.filesDir
+            StatFs(dir.path).availableBytes / 1024 / 1024
+        } catch (e: Exception) {
+            -1
+        }
+    }
+
     fun startRecording() {
         if (rtmpCamera.isRecording) return
+        val free = freeSpaceMb()
+        if (free in 0..200) {
+            status = "Low storage: ${free} MB left"
+            return
+        }
         val dir = File(context.getExternalFilesDir(null), "recordings").apply { mkdirs() }
         val file = File(dir, "PRISM_${System.currentTimeMillis()}.mp4")
         try {
@@ -925,7 +940,7 @@ fun LiveScreen(
             }
             if (isStreaming) {
                 Text(
-                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · $fpsActual fps · $kbpsActual kbps · dropped $droppedFrames" +
+                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · $fpsActual fps · $kbpsActual/${settings.bitrateKbps} kbps · dropped $droppedFrames" +
                         (if (congested) " · congested" else "") +
                         (if (netLabel.isNotEmpty()) " · $netLabel" else "") +
                         (if (batteryPct >= 0) " · ${batteryPct}%" else ""),

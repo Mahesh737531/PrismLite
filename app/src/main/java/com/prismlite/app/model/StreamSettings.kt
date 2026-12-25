@@ -49,7 +49,7 @@ data class StreamSettings(
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
-val FPS_OPTIONS = listOf(24, 30, 60)
+val FPS_OPTIONS = listOf(15, 24, 30, 60)
 val CODEC_OPTIONS = listOf("H264", "H265")
 val FILTER_OPTIONS = listOf(
     "none", "beauty", "grey", "negative", "sepia", "saturation",
@@ -59,7 +59,7 @@ val AUTO_STOP_OPTIONS = listOf(0, 5, 15, 30)
 val OVERLAY_SIZE_OPTIONS = listOf(12, 16, 24)
 val OVERLAY_POSITION_OPTIONS = listOf("top", "bottom")
 val OVERLAY_COLOR_OPTIONS = listOf("white", "black", "yellow")
-val COUNTDOWN_OPTIONS = listOf(3, 5, 10)
+val COUNTDOWN_OPTIONS = listOf(3, 5, 10, 15)
 val SCREEN_AUDIO_OPTIONS = listOf("mic", "internal", "mix")
 val ROTATION_OPTIONS = listOf(90, 0)
 val RECONNECT_DELAY_OPTIONS = listOf(2, 5, 10)

@@ -1,6 +1,7 @@
 package com.prismlite.app.ui
 
 import android.os.Build
+import android.os.StatFs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -77,7 +78,7 @@ fun SettingsScreen(settings: StreamSettings, onBack: () -> Unit, onReset: () -> 
         ) {
             Text("PrismLite", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Version 1.14.0 (build 21)", color = PrismMuted, fontSize = 12.sp)
+            Text("Version 1.15.0 (build 22)", color = PrismMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Text(
                 "UI study inspired by PRISM Live Studio. Not affiliated with NAVER Corp.",
@@ -126,6 +127,15 @@ fun SettingsScreen(settings: StreamSettings, onBack: () -> Unit, onReset: () -> 
             Text("ABI: $abi", color = PrismMuted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Text("Recordings path: $recordsDir", color = PrismMuted, fontSize = 11.sp)
+            val freeMb = remember {
+                try {
+                    val dir = context.getExternalFilesDir(null) ?: context.filesDir
+                    StatFs(dir.path).availableBytes / 1024 / 1024
+                } catch (e: Exception) {
+                    -1L
+                }
+            }
+            Text("Free storage: $freeMb MB", color = PrismMuted, fontSize = 12.sp)
         }
 
         Spacer(Modifier.height(16.dp))
