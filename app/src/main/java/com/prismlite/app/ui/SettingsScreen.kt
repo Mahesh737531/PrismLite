@@ -29,7 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,7 +45,9 @@ import java.io.File
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     var history by remember { mutableStateOf(StreamHistory.list(context)) }
+    val totalStreams = remember { StreamHistory.count(context) }
     val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
     val recordsDir = File(context.getExternalFilesDir(null), "recordings").absolutePath
 
@@ -72,7 +76,7 @@ fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
         ) {
             Text("PrismLite", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Version 1.9.0 (build 16)", color = PrismMuted, fontSize = 12.sp)
+            Text("Version 1.10.0 (build 17)", color = PrismMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Text(
                 "UI study inspired by PRISM Live Studio. Not affiliated with NAVER Corp.",
@@ -112,13 +116,23 @@ fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Stream history (${history.size})",
+                    "Stream history (total $totalStreams)",
                     color = Color.White,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 15.sp,
                     modifier = Modifier.weight(1f)
                 )
                 if (history.isNotEmpty()) {
+                    Text(
+                        "Copy",
+                        color = PrismPink,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable {
+                                clipboard.setText(AnnotatedString(history.joinToString("\n")))
+                            }
+                            .padding(start = 8.dp)
+                    )
                     Text(
                         "Clear",
                         color = PrismPink,

@@ -12,8 +12,15 @@ object StreamHistory {
             .filter { it.isNotBlank() }
             .toMutableList()
         list.add(0, entry)
-        p.edit().putString("entries", list.take(10).joinToString("\n")).apply()
+        val count = p.getInt("count", 0) + 1
+        p.edit()
+            .putString("entries", list.take(10).joinToString("\n"))
+            .putInt("count", count)
+            .apply()
     }
+
+    fun count(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("count", 0)
 
     fun list(context: Context): List<String> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

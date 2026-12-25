@@ -39,13 +39,17 @@ data class StreamSettings(
     val autoFocus: Boolean = true,
     val stabilization: Boolean = false,
     val opticalStabilization: Boolean = false,
-    val showStats: Boolean = false
+    val showStats: Boolean = false,
+    val filterLevel: Float = 1f
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
 val FPS_OPTIONS = listOf(24, 30, 60)
 val CODEC_OPTIONS = listOf("H264", "H265")
-val FILTER_OPTIONS = listOf("none", "beauty", "grey", "negative")
+val FILTER_OPTIONS = listOf(
+    "none", "beauty", "grey", "negative", "sepia", "saturation",
+    "brightness", "contrast", "temperature", "cartoon"
+)
 val AUTO_STOP_OPTIONS = listOf(0, 5, 15, 30)
 val OVERLAY_SIZE_OPTIONS = listOf(12, 16, 24)
 val OVERLAY_POSITION_OPTIONS = listOf("top", "bottom")

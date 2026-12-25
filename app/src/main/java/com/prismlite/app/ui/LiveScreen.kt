@@ -85,8 +85,14 @@ import com.pedro.common.VideoCodec
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.encoder.input.video.CameraOpenException
 import com.pedro.encoder.input.gl.render.filters.BeautyFilterRender
+import com.pedro.encoder.input.gl.render.filters.BrightnessFilterRender
+import com.pedro.encoder.input.gl.render.filters.CartoonFilterRender
+import com.pedro.encoder.input.gl.render.filters.ContrastFilterRender
 import com.pedro.encoder.input.gl.render.filters.GreyScaleFilterRender
 import com.pedro.encoder.input.gl.render.filters.NegativeFilterRender
+import com.pedro.encoder.input.gl.render.filters.SaturationFilterRender
+import com.pedro.encoder.input.gl.render.filters.SepiaFilterRender
+import com.pedro.encoder.input.gl.render.filters.TemperatureFilterRender
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
@@ -303,17 +309,25 @@ fun LiveScreen(
             val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
             StreamHistory.add(
                 context,
-                "$stamp · ${formatElapsed(elapsed)} · ${settings.resolution} · ${settings.codec}"
+                "$stamp · ${formatElapsed(elapsed)} · ${settings.resolution} · ${settings.codec} · " +
+                    "${"%.1f".format(bytesSent / 1024.0 / 1024.0)} MB"
             )
         }
     }
 
     fun applyFilter(name: String) {
         val gl = rtmpCamera.getGlInterface()
+        val level = settings.filterLevel
         when (name) {
             "beauty" -> gl.setFilter(BeautyFilterRender())
             "grey" -> gl.setFilter(GreyScaleFilterRender())
             "negative" -> gl.setFilter(NegativeFilterRender())
+            "sepia" -> gl.setFilter(SepiaFilterRender())
+            "saturation" -> gl.setFilter(SaturationFilterRender().apply { saturation = level })
+            "brightness" -> gl.setFilter(BrightnessFilterRender().apply { brightness = level })
+            "contrast" -> gl.setFilter(ContrastFilterRender().apply { contrast = level })
+            "temperature" -> gl.setFilter(TemperatureFilterRender().apply { temperature = level })
+            "cartoon" -> gl.setFilter(CartoonFilterRender())
             else -> gl.clearFilters()
         }
     }
@@ -488,7 +502,7 @@ fun LiveScreen(
         }
     }
 
-    LaunchedEffect(settings.filter) {
+    LaunchedEffect(settings.filter, settings.filterLevel) {
         runCatching { applyFilter(settings.filter) }
     }
 
@@ -1321,6 +1335,14 @@ private fun StreamSettingsSheet(
             }
         }
         Spacer(Modifier.height(10.dp))
+
+        Text("Filter intensity: ${"%.2f".format(settings.filterLevel)}", color = PrismMuted, fontSize = 12.sp)
+        Slider(
+            value = settings.filterLevel,
+            onValueChange = { onSettingsChange(settings.copy(filterLevel = it)) },
+            valueRange = 0f..2f
+        )
+        Spacer(Modifier.height(6.dp))
 
         Text("Auto stop after", color = PrismMuted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
