@@ -1,6 +1,9 @@
 package com.prismlite.app.ui
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.content.ContentValues
 import android.content.Context
 import android.provider.MediaStore
@@ -73,6 +76,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.pedro.common.AudioCodec
 import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
@@ -84,6 +88,7 @@ import com.pedro.encoder.input.gl.render.filters.NegativeFilterRender
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
+import com.prismlite.app.ScreenCastService
 import com.prismlite.app.model.AUTO_STOP_OPTIONS
 import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
 import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
@@ -146,6 +151,7 @@ fun LiveScreen(
     var droppedFrames by remember { mutableStateOf(0L) }
     var congested by remember { mutableStateOf(false) }
     var recordFile by remember { mutableStateOf<File?>(null) }
+    var screenMode by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -385,6 +391,65 @@ fun LiveScreen(
         }
     }
 
+    val screenLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            val url = buildStreamUrl()
+            if (url == null) {
+                status = "RTMP URL must start with rtmp:// or rtmps://"
+            } else {
+                runCatching { if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview() }
+                val (w, h) = resolutionSize(settings.resolution)
+                val intent = Intent(context, ScreenCastService::class.java).apply {
+                    action = ScreenCastService.ACTION_START
+                    putExtra(ScreenCastService.EXTRA_RESULT_CODE, result.resultCode)
+                    putExtra(ScreenCastService.EXTRA_DATA, result.data)
+                    putExtra(ScreenCastService.EXTRA_URL, url)
+                    putExtra(ScreenCastService.EXTRA_WIDTH, w)
+                    putExtra(ScreenCastService.EXTRA_HEIGHT, h)
+                    putExtra(ScreenCastService.EXTRA_FPS, settings.fps)
+                    putExtra(ScreenCastService.EXTRA_BITRATE, settings.bitrateKbps * 1000)
+                    putExtra(ScreenCastService.EXTRA_CODEC, settings.codec)
+                }
+                ContextCompat.startForegroundService(context, intent)
+                screenMode = true
+                status = "Starting screen cast…"
+            }
+        } else {
+            status = "Screen capture denied"
+        }
+    }
+
+    fun requestScreenCast() {
+        if (!hasPermissions) return
+        val url = buildStreamUrl()
+        if (url == null) {
+            status = "RTMP URL must start with rtmp:// or rtmps://"
+            return
+        }
+        val uri = android.net.Uri.parse(url)
+        if (uri.host.isNullOrEmpty() || uri.pathSegments.size < 2) {
+            status = "Bad URL: $url"
+            return
+        }
+        runCatching {
+            val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            screenLauncher.launch(mpm.createScreenCaptureIntent())
+        }.onFailure { status = "Screen capture unavailable: ${it.message}" }
+    }
+
+    fun stopScreenCast() {
+        runCatching {
+            context.startService(Intent(context, ScreenCastService::class.java).apply {
+                action = ScreenCastService.ACTION_STOP
+            })
+        }
+        screenMode = false
+        isStreaming = false
+        status = "Stopped"
+    }
+
     LaunchedEffect(hasPermissions) {
         if (hasPermissions) prepareStream()
     }
@@ -472,7 +537,19 @@ fun LiveScreen(
     }
 
     DisposableEffect(Unit) {
+        ScreenCastService.listener = { s, streaming ->
+            status = s
+            isStreaming = streaming
+        }
         onDispose {
+            ScreenCastService.listener = null
+            if (screenMode) {
+                runCatching {
+                    context.startService(Intent(context, ScreenCastService::class.java).apply {
+                        action = ScreenCastService.ACTION_STOP
+                    })
+                }
+            }
             runCatching { toneGenerator?.release() }
             view.keepScreenOn = false
             runCatching { if (rtmpCamera.isRecording) rtmpCamera.stopRecord() }
@@ -482,10 +559,20 @@ fun LiveScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { openGlView }
-        )
+        if (!screenMode) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { openGlView }
+            )
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "Screen cast running — switch to your app to show it",
+                    color = PrismMuted,
+                    fontSize = 13.sp
+                )
+            }
+        }
 
         if (!hasPermissions) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -594,8 +681,8 @@ fun LiveScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ModeChip("Camera", selected = true, onClick = { })
-                ModeChip("Screen", selected = false, onClick = { })
+                ModeChip("Camera", selected = !screenMode, onClick = { if (screenMode) stopScreenCast() })
+                ModeChip("Screen", selected = screenMode, onClick = { if (!screenMode) requestScreenCast() })
                 ModeChip("VTuber", selected = false, onClick = { })
             }
             Spacer(Modifier.height(12.dp))
@@ -651,7 +738,9 @@ fun LiveScreen(
                         .clip(CircleShape)
                         .background(Brush.linearGradient(listOf(PrismPink, PrismViolet)))
                         .clickable {
-                            if (rtmpCamera.isStreaming) {
+                            if (screenMode) {
+                                stopScreenCast()
+                            } else if (rtmpCamera.isStreaming) {
                                 runCatching { rtmpCamera.stopStream() }
                                     .onFailure { status = "Stop error: ${it.message}" }
                                 beep()
