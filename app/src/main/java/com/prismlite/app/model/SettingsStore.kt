@@ -33,7 +33,14 @@ object SettingsStore {
             countdownSeconds = p.getInt("countdownSeconds", 3),
             autoRecord = p.getBoolean("autoRecord", false),
             saveToGallery = p.getBoolean("saveToGallery", true),
-            keepScreenOn = p.getBoolean("keepScreenOn", true)
+            keepScreenOn = p.getBoolean("keepScreenOn", true),
+            screenAudio = p.getString("screenAudio", "mic") ?: "mic",
+            muteAudio = p.getBoolean("muteAudio", false),
+            customResolution = p.getBoolean("customResolution", false),
+            customWidth = p.getInt("customWidth", 1280),
+            customHeight = p.getInt("customHeight", 720),
+            rotation = p.getInt("rotation", 90),
+            stopRecordOnStop = p.getBoolean("stopRecordOnStop", true)
         )
     }
 
@@ -65,6 +72,13 @@ object SettingsStore {
             .putBoolean("autoRecord", s.autoRecord)
             .putBoolean("saveToGallery", s.saveToGallery)
             .putBoolean("keepScreenOn", s.keepScreenOn)
+            .putString("screenAudio", s.screenAudio)
+            .putBoolean("muteAudio", s.muteAudio)
+            .putBoolean("customResolution", s.customResolution)
+            .putInt("customWidth", s.customWidth)
+            .putInt("customHeight", s.customHeight)
+            .putInt("rotation", s.rotation)
+            .putBoolean("stopRecordOnStop", s.stopRecordOnStop)
             .apply()
     }
 }

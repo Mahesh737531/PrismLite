@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -80,6 +82,8 @@ import androidx.core.content.ContextCompat
 import com.pedro.common.AudioCodec
 import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
+import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.encoder.input.video.CameraOpenException
 import com.pedro.encoder.input.gl.render.filters.BeautyFilterRender
@@ -93,6 +97,8 @@ import com.prismlite.app.model.AUTO_STOP_OPTIONS
 import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
 import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
 import com.prismlite.app.model.OVERLAY_SIZE_OPTIONS
+import com.prismlite.app.model.ROTATION_OPTIONS
+import com.prismlite.app.model.SCREEN_AUDIO_OPTIONS
 import com.prismlite.app.model.CODEC_OPTIONS
 import com.prismlite.app.model.COUNTDOWN_OPTIONS
 import com.prismlite.app.model.FILTER_OPTIONS
@@ -324,13 +330,17 @@ fun LiveScreen(
         }
     }
 
+    fun currentSize(): Pair<Int, Int> =
+        if (settings.customResolution) settings.customWidth to settings.customHeight
+        else resolutionSize(settings.resolution)
+
     fun configKey(): String =
-        "${settings.resolution}-${settings.fps}-${settings.bitrateKbps}-${settings.codec}-${settings.echoCanceler}-${settings.noiseSuppressor}-${facing.name}"
+        "${settings.resolution}-${settings.customResolution}-${settings.customWidth}x${settings.customHeight}-${settings.fps}-${settings.bitrateKbps}-${settings.codec}-${settings.echoCanceler}-${settings.noiseSuppressor}-${settings.rotation}-${facing.name}"
 
     fun prepareStream(): Boolean {
         if (!hasPermissions) return false
-        val (w, h) = resolutionSize(settings.resolution)
-        val rotation = CameraHelper.getCameraOrientation(context)
+        val (w, h) = currentSize()
+        val rotation = settings.rotation
         if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
         rtmpCamera.setVideoCodec(if (settings.codec == "H265") VideoCodec.H265 else VideoCodec.H264)
         val audioOk = rtmpCamera.prepareAudio(
@@ -400,7 +410,7 @@ fun LiveScreen(
                 status = "RTMP URL must start with rtmp:// or rtmps://"
             } else {
                 runCatching { if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview() }
-                val (w, h) = resolutionSize(settings.resolution)
+                val (w, h) = currentSize()
                 val intent = Intent(context, ScreenCastService::class.java).apply {
                     action = ScreenCastService.ACTION_START
                     putExtra(ScreenCastService.EXTRA_RESULT_CODE, result.resultCode)
@@ -411,6 +421,8 @@ fun LiveScreen(
                     putExtra(ScreenCastService.EXTRA_FPS, settings.fps)
                     putExtra(ScreenCastService.EXTRA_BITRATE, settings.bitrateKbps * 1000)
                     putExtra(ScreenCastService.EXTRA_CODEC, settings.codec)
+                    putExtra(ScreenCastService.EXTRA_SCREEN_AUDIO, settings.screenAudio)
+                    putExtra(ScreenCastService.EXTRA_ROTATION, settings.rotation)
                 }
                 ContextCompat.startForegroundService(context, intent)
                 screenMode = true
@@ -489,6 +501,14 @@ fun LiveScreen(
         }
     }
 
+    LaunchedEffect(settings.muteAudio) {
+        runCatching {
+            rtmpCamera.changeAudioSource(
+                if (settings.muteAudio) NoAudioSource() else MicrophoneSource()
+            )
+        }
+    }
+
     LaunchedEffect(isStreaming) {
         if (isStreaming) {
             while (true) {
@@ -558,7 +578,20 @@ fun LiveScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTransformGestures { _, _, zoomChange, _ ->
+                    if (!screenMode) {
+                        val newZoom = (settings.zoom * 4f * zoomChange).coerceIn(0f, 4f) / 4f
+                        onSettingsChange(settings.copy(zoom = newZoom))
+                        runCatching { rtmpCamera.setZoom(newZoom) }
+                    }
+                }
+            }
+    ) {
         if (!screenMode) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -746,6 +779,7 @@ fun LiveScreen(
                                 beep()
                                 vibrateNow()
                                 addHistory()
+                                if (settings.stopRecordOnStop && rtmpCamera.isRecording) stopRecording()
                                 isStreaming = false
                                 countdown = 0
                                 preparedKey = null
@@ -1038,6 +1072,73 @@ private fun StreamSettingsSheet(
             checked = settings.saveToGallery,
             onChange = { onSettingsChange(settings.copy(saveToGallery = it)) }
         )
+        ToggleRow(
+            title = "Mute microphone",
+            subtitle = "Send video without audio (camera mode)",
+            checked = settings.muteAudio,
+            onChange = { onSettingsChange(settings.copy(muteAudio = it)) }
+        )
+        ToggleRow(
+            title = "Stop recording when stream stops",
+            subtitle = "Finish the MP4 automatically when you press STOP",
+            checked = settings.stopRecordOnStop,
+            onChange = { onSettingsChange(settings.copy(stopRecordOnStop = it)) }
+        )
+
+        Text("Screen cast audio", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SCREEN_AUDIO_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.screenAudio == option,
+                    onClick = { onSettingsChange(settings.copy(screenAudio = option)) },
+                    label = { Text(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Text("Rotation", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ROTATION_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.rotation == option,
+                    onClick = { onSettingsChange(settings.copy(rotation = option)) },
+                    label = { Text(if (option == 90) "Portrait 90°" else "Landscape 0°") }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        ToggleRow(
+            title = "Custom resolution",
+            subtitle = "Use your own width x height instead of the preset",
+            checked = settings.customResolution,
+            onChange = { onSettingsChange(settings.copy(customResolution = it)) }
+        )
+        if (settings.customResolution) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = settings.customWidth.toString(),
+                    onValueChange = { v ->
+                        v.toIntOrNull()?.let { onSettingsChange(settings.copy(customWidth = it)) }
+                    },
+                    label = { Text("Width") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = settings.customHeight.toString(),
+                    onValueChange = { v ->
+                        v.toIntOrNull()?.let { onSettingsChange(settings.copy(customHeight = it)) }
+                    },
+                    label = { Text("Height") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
         ToggleRow(
             title = "Keep screen on",
             subtitle = "Keep the screen on while streaming or recording",

@@ -14,7 +14,9 @@ import androidx.core.app.NotificationCompat
 import com.pedro.common.AudioCodec
 import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
+import com.pedro.encoder.input.sources.audio.InternalAudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.library.generic.GenericStream
@@ -34,6 +36,8 @@ class ScreenCastService : Service(), ConnectChecker {
         const val EXTRA_FPS = "fps"
         const val EXTRA_BITRATE = "bitrate"
         const val EXTRA_CODEC = "codec"
+        const val EXTRA_SCREEN_AUDIO = "screenAudio"
+        const val EXTRA_ROTATION = "rotation"
 
         var listener: ((String, Boolean) -> Unit)? = null
     }
@@ -68,7 +72,9 @@ class ScreenCastService : Service(), ConnectChecker {
                     height = intent.getIntExtra(EXTRA_HEIGHT, 720),
                     fps = intent.getIntExtra(EXTRA_FPS, 30),
                     bitrate = intent.getIntExtra(EXTRA_BITRATE, 4000000),
-                    codec = intent.getStringExtra(EXTRA_CODEC) ?: "H264"
+                    codec = intent.getStringExtra(EXTRA_CODEC) ?: "H264",
+                    screenAudio = intent.getStringExtra(EXTRA_SCREEN_AUDIO) ?: "mic",
+                    rotation = intent.getIntExtra(EXTRA_ROTATION, 0)
                 )
             }
         }
@@ -106,7 +112,9 @@ class ScreenCastService : Service(), ConnectChecker {
         height: Int,
         fps: Int,
         bitrate: Int,
-        codec: String
+        codec: String,
+        screenAudio: String,
+        rotation: Int
     ) {
         try {
             if (data == null) {
@@ -128,10 +136,16 @@ class ScreenCastService : Service(), ConnectChecker {
             stream.setAudioCodec(AudioCodec.AAC)
             runCatching { stream.getGlInterface().setForceRender(true, 15) }
             stream.changeVideoSource(ScreenSource(applicationContext, projection))
-            stream.changeAudioSource(MicrophoneSource())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && screenAudio == "internal") {
+                stream.changeAudioSource(InternalAudioSource(projection))
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && screenAudio == "mix") {
+                stream.changeAudioSource(MixAudioSource(projection))
+            } else {
+                stream.changeAudioSource(MicrophoneSource())
+            }
             val videoOk = stream.prepareVideo(
                 width = width, height = height, bitrate = bitrate, fps = fps,
-                iFrameInterval = 2, rotation = 0
+                iFrameInterval = 2, rotation = rotation
             )
             val audioOk = stream.prepareAudio(
                 sampleRate = 44100, isStereo = true, bitrate = 128 * 1024,

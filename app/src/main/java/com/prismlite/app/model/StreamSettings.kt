@@ -26,7 +26,14 @@ data class StreamSettings(
     val countdownSeconds: Int = 3,
     val autoRecord: Boolean = false,
     val saveToGallery: Boolean = true,
-    val keepScreenOn: Boolean = true
+    val keepScreenOn: Boolean = true,
+    val screenAudio: String = "mic",
+    val muteAudio: Boolean = false,
+    val customResolution: Boolean = false,
+    val customWidth: Int = 1280,
+    val customHeight: Int = 720,
+    val rotation: Int = 90,
+    val stopRecordOnStop: Boolean = true
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
@@ -38,3 +45,5 @@ val OVERLAY_SIZE_OPTIONS = listOf(12, 16, 24)
 val OVERLAY_POSITION_OPTIONS = listOf("top", "bottom")
 val OVERLAY_COLOR_OPTIONS = listOf("white", "black", "yellow")
 val COUNTDOWN_OPTIONS = listOf(3, 5, 10)
+val SCREEN_AUDIO_OPTIONS = listOf("mic", "internal", "mix")
+val ROTATION_OPTIONS = listOf(90, 0)
