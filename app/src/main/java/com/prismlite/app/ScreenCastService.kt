@@ -109,6 +109,11 @@ class ScreenCastService : Service(), ConnectChecker {
         codec: String
     ) {
         try {
+            if (data == null) {
+                notifyStatus("Screen capture denied", false)
+                stopSelf()
+                return
+            }
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val projection = mpm.getMediaProjection(resultCode, data)
             if (projection == null) {
