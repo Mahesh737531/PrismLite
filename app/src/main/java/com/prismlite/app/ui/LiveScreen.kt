@@ -94,13 +94,17 @@ import com.pedro.encoder.input.gl.render.filters.SaturationFilterRender
 import com.pedro.encoder.input.gl.render.filters.SepiaFilterRender
 import com.pedro.encoder.input.gl.render.filters.TemperatureFilterRender
 import com.pedro.library.base.recording.RecordController
+import com.pedro.library.base.Camera2Base
 import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.rtsp.RtspCamera2
+import com.pedro.library.srt.SrtCamera2
 import com.pedro.library.view.OpenGlView
 import com.prismlite.app.ScreenCastService
 import com.prismlite.app.model.AUTO_STOP_OPTIONS
 import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
 import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
 import com.prismlite.app.model.OVERLAY_SIZE_OPTIONS
+import com.prismlite.app.model.PROTOCOL_OPTIONS
 import com.prismlite.app.model.ProfileStore
 import com.prismlite.app.model.RECONNECT_DELAY_OPTIONS
 import com.prismlite.app.model.ROTATION_OPTIONS
@@ -223,10 +227,21 @@ fun LiveScreen(
     }
 
     val openGlView = remember { OpenGlView(context) }
-    val rtmpCamera = remember { RtmpCamera2(openGlView, connectChecker) }
+    val rtmpCamera: Camera2Base = remember(settings.protocol) {
+        when (settings.protocol) {
+            "RTSP" -> RtspCamera2(openGlView, connectChecker)
+            "SRT" -> SrtCamera2(openGlView, connectChecker)
+            else -> RtmpCamera2(openGlView, connectChecker)
+        }
+    }
 
     LaunchedEffect(Unit) {
         rtmpCamera.setAudioCodec(AudioCodec.AAC)
+    }
+
+    LaunchedEffect(settings.protocol) {
+        runCatching { if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview() }
+        preparedKey = null
     }
 
     val toneGenerator = remember {
@@ -387,6 +402,9 @@ fun LiveScreen(
         val normalized = when {
             lower.startsWith("rtmps://") -> "rtmps://" + base.substring(8)
             lower.startsWith("rtmp://") -> "rtmp://" + base.substring(7)
+            lower.startsWith("rtsps://") -> "rtsps://" + base.substring(8)
+            lower.startsWith("rtsp://") -> "rtsp://" + base.substring(7)
+            lower.startsWith("srt://") -> "srt://" + base.substring(6)
             else -> return null
         }
         return when {
@@ -401,7 +419,7 @@ fun LiveScreen(
         if (!hasPermissions) return
         val url = buildStreamUrl()
         if (url == null) {
-            status = "RTMP URL must start with rtmp:// or rtmps://"
+            status = "URL must start with rtmp://, rtsp:// or srt://"
             return
         }
         val uri = android.net.Uri.parse(url)
@@ -427,7 +445,7 @@ fun LiveScreen(
         if (result.resultCode == Activity.RESULT_OK && result.data != null) {
             val url = buildStreamUrl()
             if (url == null) {
-                status = "RTMP URL must start with rtmp:// or rtmps://"
+                status = "URL must start with rtmp://, rtsp:// or srt://"
             } else {
                 runCatching { if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview() }
                 val (w, h) = currentSize()
@@ -457,7 +475,7 @@ fun LiveScreen(
         if (!hasPermissions) return
         val url = buildStreamUrl()
         if (url == null) {
-            status = "RTMP URL must start with rtmp:// or rtmps://"
+            status = "URL must start with rtmp://, rtsp:// or srt://"
             return
         }
         val uri = android.net.Uri.parse(url)
@@ -778,6 +796,8 @@ fun LiveScreen(
                         rtmpCamera.switchCamera()
                         facing = if (facing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT
                         else CameraHelper.Facing.BACK
+                        onSettingsChange(settings.copy(zoom = 0f))
+                        rtmpCamera.setZoom(0f)
                     } catch (e: CameraOpenException) {
                         status = "Camera switch failed"
                     }
@@ -985,6 +1005,18 @@ private fun StreamSettingsSheet(
     ) {
         Text("Stream settings", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(16.dp))
+
+        Text("Protocol (camera mode)", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PROTOCOL_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.protocol == option,
+                    onClick = { onSettingsChange(settings.copy(protocol = option)) },
+                    label = { Text(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
 
         Text("Quality preset", color = PrismMuted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

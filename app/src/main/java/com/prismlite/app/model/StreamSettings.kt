@@ -40,7 +40,8 @@ data class StreamSettings(
     val stabilization: Boolean = false,
     val opticalStabilization: Boolean = false,
     val showStats: Boolean = false,
-    val filterLevel: Float = 1f
+    val filterLevel: Float = 1f,
+    val protocol: String = "RTMP"
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
@@ -58,3 +59,4 @@ val COUNTDOWN_OPTIONS = listOf(3, 5, 10)
 val SCREEN_AUDIO_OPTIONS = listOf("mic", "internal", "mix")
 val ROTATION_OPTIONS = listOf(90, 0)
 val RECONNECT_DELAY_OPTIONS = listOf(2, 5, 10)
+val PROTOCOL_OPTIONS = listOf("RTMP", "RTSP", "SRT")

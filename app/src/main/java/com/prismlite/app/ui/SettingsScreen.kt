@@ -76,7 +76,7 @@ fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
         ) {
             Text("PrismLite", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Version 1.10.0 (build 17)", color = PrismMuted, fontSize = 12.sp)
+            Text("Version 1.11.0 (build 18)", color = PrismMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Text(
                 "UI study inspired by PRISM Live Studio. Not affiliated with NAVER Corp.",
@@ -97,7 +97,30 @@ fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
         ) {
             Text("Device", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Model: ${Build.MANUFACTURER} ${Build.MODEL}", color = PrismMuted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Model: ${Build.MANUFACTURER} ${Build.MODEL}",
+                    color = PrismMuted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    "Copy",
+                    color = PrismPink,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clickable {
+                            clipboard.setText(
+                                AnnotatedString(
+                                    "Model: ${Build.MANUFACTURER} ${Build.MODEL}\n" +
+                                        "Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n" +
+                                        "ABI: $abi"
+                                )
+                            )
+                        }
+                        .padding(start = 8.dp)
+                )
+            }
             Text("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", color = PrismMuted, fontSize = 12.sp)
             Text("ABI: $abi", color = PrismMuted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
