@@ -1,0 +1,40 @@
+package com.prismlite.app.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.prismlite.app.model.StreamSettings
+
+enum class Screen { HOME, LIVE, VIDEO, PHOTO, CONNECT, STUDIO, SETTINGS }
+
+@Composable
+fun PrismApp() {
+    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
+    var settings by remember { mutableStateOf(StreamSettings()) }
+
+    Surface(color = MaterialTheme.colorScheme.background) {
+        when (screen) {
+            Screen.HOME -> HomeScreen(onOpen = { screen = it })
+            Screen.LIVE -> LiveScreen(
+                settings = settings,
+                onSettingsChange = { settings = it },
+                onBack = { screen = Screen.HOME }
+            )
+            Screen.VIDEO, Screen.PHOTO, Screen.CONNECT -> ModeScreen(
+                mode = screen,
+                onBack = { screen = Screen.HOME }
+            )
+            Screen.STUDIO -> StudioScreen(
+                settings = settings,
+                onSettingsChange = { settings = it },
+                onBack = { screen = Screen.HOME }
+            )
+            Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME })
+        }
+    }
+}

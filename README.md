@@ -1,0 +1,47 @@
+# PrismLite — Android UI clone of PRISM Live Studio (Phase 1: UI + camera preview)
+
+Kotlin + Jetpack Compose (Material 3) app. Dark theme, PRISM-style home screen with
+LIVE / VIDEO / PHOTO / CONNECT / My Studio, a Live screen with a real CameraX preview,
+stream settings bottom sheet (RTMP URL, stream key, resolution, fps, bitrate, overlay text).
+
+## What works in this build
+
+- Home screen (LIVE, VIDEO, PHOTO, CONNECT, My Studio, Settings)
+- LIVE screen: CameraX camera preview (front/back switch), camera permission request
+- Stream settings sheet: RTMP URL, stream key, overlay text, resolution, fps, bitrate slider
+- My Studio: text overlay toggle + text
+- Placeholder screens for VIDEO / PHOTO / CONNECT
+- Settings / About screen
+
+## What is NOT wired yet
+
+- RTMP publishing (streaming) — the LIVE button only toggles UI state
+- Screen capture (MediaProjection), VTuber, beauty filters, recording, multistream, chat
+
+## Build it
+
+### Option A — Android Studio
+1. Open this folder in Android Studio (Ladybug or newer).
+2. Let it sync (it downloads Gradle 8.9 and the dependencies).
+3. Build → Build App Bundle(s) / APK(s) → Build APK(s).
+
+### Option B — GitHub Actions (no local setup)
+1. Push this folder to a GitHub repo (or upload the zip contents).
+2. Actions tab → "Build APK" → Run workflow.
+3. Download the `prismlite-debug-apk` artifact.
+
+### Option C — command line with Gradle installed
+```
+gradle :app:assembleDebug
+```
+Output: `app/build/outputs/apk/debug/app-debug.apk`
+
+## Versions
+
+- AGP 8.7.3, Gradle 8.9, Kotlin 2.0.21, Compose BOM 2025.01.00
+- compileSdk 35, minSdk 26, targetSdk 35
+- CameraX 1.4.1
+
+## Package
+
+`com.prismlite.app` — app name "PrismLite". Not affiliated with NAVER Corp.
