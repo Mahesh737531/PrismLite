@@ -86,6 +86,7 @@ fun LiveScreen(
     var facing by remember { mutableStateOf(CameraHelper.Facing.BACK) }
     var showSheet by remember { mutableStateOf(false) }
     var hasPermissions by remember { mutableStateOf(false) }
+    var preparedKey by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -140,18 +141,28 @@ fun LiveScreen(
         rtmpCamera.setAudioCodec(AudioCodec.AAC)
     }
 
-    fun preparePreview() {
-        if (!hasPermissions || rtmpCamera.isStreaming) return
+    fun configKey(): String =
+        "${settings.resolution}-${settings.fps}-${settings.bitrateKbps}-${facing.name}"
+
+    fun prepareStream(): Boolean {
+        if (!hasPermissions) return false
         val (w, h) = resolutionSize(settings.resolution)
         val rotation = CameraHelper.getCameraOrientation(context)
-        rtmpCamera.prepareAudio(128 * 1024, 44100, true)
-        rtmpCamera.prepareVideo(w, h, settings.fps, settings.bitrateKbps * 1000, 2, rotation)
         if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
+        val audioOk = rtmpCamera.prepareAudio(128 * 1024, 44100, true)
+        val videoOk = rtmpCamera.prepareVideo(w, h, settings.fps, settings.bitrateKbps * 1000, 2, rotation)
+        if (!audioOk || !videoOk) {
+            status = "Prepare failed - try 720p / lower bitrate"
+            preparedKey = null
+            return false
+        }
         rtmpCamera.startPreview(facing)
+        preparedKey = configKey()
+        return true
     }
 
     LaunchedEffect(hasPermissions) {
-        if (hasPermissions) preparePreview()
+        if (hasPermissions) prepareStream()
     }
 
     DisposableEffect(Unit) {
@@ -242,17 +253,14 @@ fun LiveScreen(
                         if (rtmpCamera.isStreaming) {
                             rtmpCamera.stopStream()
                             isStreaming = false
+                            preparedKey = null
                             status = "Stopped"
                         } else if (settings.streamKey.isBlank()) {
                             status = "Stream key required"
+                        } else if (!settings.rtmpUrl.startsWith("rtmp")) {
+                            status = "RTMP URL must start with rtmp:// or rtmps://"
                         } else if (hasPermissions) {
-                            val (w, h) = resolutionSize(settings.resolution)
-                            val rotation = CameraHelper.getCameraOrientation(context)
-                            rtmpCamera.prepareAudio(128 * 1024, 44100, true)
-                            rtmpCamera.prepareVideo(
-                                w, h, settings.fps, settings.bitrateKbps * 1000, 2, rotation
-                            )
-                            if (!rtmpCamera.isOnPreview) rtmpCamera.startPreview(facing)
+                            if (preparedKey != configKey() && !prepareStream()) return@clickable
                             val url = settings.rtmpUrl.trimEnd('/') + "/" + settings.streamKey.trimStart('/')
                             rtmpCamera.startStream(url)
                             status = "Connecting…"
