@@ -2,6 +2,7 @@ package com.prismlite.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,9 +105,11 @@ fun StudioScreen(
         Spacer(Modifier.height(16.dp))
 
         val context = LocalContext.current
-        val recordings = (File(context.getExternalFilesDir(null), "recordings")
-            .listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList())
-            .filter { it.isFile && it.name.endsWith(".mp4") }
+        fun listRecordings(): List<File> =
+            (File(context.getExternalFilesDir(null), "recordings")
+                .listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList())
+                .filter { it.isFile && it.name.endsWith(".mp4") }
+        var recordings by remember { mutableStateOf(listRecordings()) }
 
         Column(
             modifier = Modifier
@@ -118,11 +125,25 @@ fun StudioScreen(
                 Text("No recordings yet — use the record button on the LIVE screen.", color = PrismMuted, fontSize = 12.sp)
             } else {
                 recordings.take(5).forEach { file ->
-                    Text(
-                        text = "${file.name} · ${file.length() / 1024 / 1024} MB",
-                        color = PrismMuted,
-                        fontSize = 12.sp
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${file.name} · ${file.length() / 1024 / 1024} MB",
+                            color = PrismMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Delete",
+                            color = Color(0xFFFF2E63),
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    runCatching { file.delete() }
+                                    recordings = listRecordings()
+                                }
+                                .padding(start = 8.dp)
+                        )
+                    }
                 }
             }
         }

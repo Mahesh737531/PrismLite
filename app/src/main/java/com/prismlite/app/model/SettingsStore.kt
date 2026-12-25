@@ -24,7 +24,12 @@ object SettingsStore {
             filter = p.getString("filter", "none") ?: "none",
             mirror = p.getBoolean("mirror", false),
             muteVideo = p.getBoolean("muteVideo", false),
-            autoStopMinutes = p.getInt("autoStopMinutes", 0)
+            autoStopMinutes = p.getInt("autoStopMinutes", 0),
+            overlaySize = p.getInt("overlaySize", 16),
+            overlayPosition = p.getString("overlayPosition", "bottom") ?: "bottom",
+            overlayColor = p.getString("overlayColor", "white") ?: "white",
+            beep = p.getBoolean("beep", true),
+            vibrate = p.getBoolean("vibrate", true)
         )
     }
 
@@ -47,6 +52,11 @@ object SettingsStore {
             .putBoolean("mirror", s.mirror)
             .putBoolean("muteVideo", s.muteVideo)
             .putInt("autoStopMinutes", s.autoStopMinutes)
+            .putInt("overlaySize", s.overlaySize)
+            .putString("overlayPosition", s.overlayPosition)
+            .putString("overlayColor", s.overlayColor)
+            .putBoolean("beep", s.beep)
+            .putBoolean("vibrate", s.vibrate)
             .apply()
     }
 }

@@ -17,7 +17,12 @@ data class StreamSettings(
     val filter: String = "none",
     val mirror: Boolean = false,
     val muteVideo: Boolean = false,
-    val autoStopMinutes: Int = 0
+    val autoStopMinutes: Int = 0,
+    val overlaySize: Int = 16,
+    val overlayPosition: String = "bottom",
+    val overlayColor: String = "white",
+    val beep: Boolean = true,
+    val vibrate: Boolean = true
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
@@ -25,3 +30,6 @@ val FPS_OPTIONS = listOf(24, 30, 60)
 val CODEC_OPTIONS = listOf("H264", "H265")
 val FILTER_OPTIONS = listOf("none", "beauty", "grey", "negative")
 val AUTO_STOP_OPTIONS = listOf(0, 5, 15, 30)
+val OVERLAY_SIZE_OPTIONS = listOf(12, 16, 24)
+val OVERLAY_POSITION_OPTIONS = listOf("top", "bottom")
+val OVERLAY_COLOR_OPTIONS = listOf("white", "black", "yellow")

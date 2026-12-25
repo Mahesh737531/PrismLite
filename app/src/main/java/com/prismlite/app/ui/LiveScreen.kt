@@ -1,7 +1,14 @@
 package com.prismlite.app.ui
 
 import android.Manifest
+import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioManager
+import android.media.ToneGenerator
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -54,9 +61,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -72,6 +83,9 @@ import com.pedro.library.base.recording.RecordController
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
 import com.prismlite.app.model.AUTO_STOP_OPTIONS
+import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
+import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
+import com.prismlite.app.model.OVERLAY_SIZE_OPTIONS
 import com.prismlite.app.model.CODEC_OPTIONS
 import com.prismlite.app.model.FILTER_OPTIONS
 import com.prismlite.app.model.FPS_OPTIONS
@@ -123,6 +137,7 @@ fun LiveScreen(
     var isPaused by remember { mutableStateOf(false) }
     var bytesSent by remember { mutableStateOf(0L) }
     var droppedFrames by remember { mutableStateOf(0L) }
+    var congested by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -180,6 +195,28 @@ fun LiveScreen(
 
     LaunchedEffect(Unit) {
         rtmpCamera.setAudioCodec(AudioCodec.AAC)
+    }
+
+    val toneGenerator = remember {
+        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 60) }.getOrNull()
+    }
+
+    fun beep() {
+        if (!settings.beep) return
+        runCatching { toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 180) }
+    }
+
+    fun vibrateNow() {
+        if (!settings.vibrate) return
+        runCatching {
+            val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            vibrator.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
     }
 
     fun applyFilter(name: String) {
@@ -268,6 +305,8 @@ fun LiveScreen(
         try {
             rtmpCamera.startStream(url)
             status = "Connecting…"
+            beep()
+            vibrateNow()
         } catch (e: Exception) {
             status = "Start failed: ${e.message}"
         }
@@ -320,6 +359,7 @@ fun LiveScreen(
                     val client = rtmpCamera.getStreamClient()
                     bytesSent = client.getBytesSend()
                     droppedFrames = client.getDroppedVideoFrames()
+                    congested = client.hasCongestion()
                 }
             }
         } else {
@@ -359,6 +399,7 @@ fun LiveScreen(
 
     DisposableEffect(Unit) {
         onDispose {
+            runCatching { toneGenerator?.release() }
             view.keepScreenOn = false
             runCatching { if (rtmpCamera.isRecording) rtmpCamera.stopRecord() }
             runCatching { if (rtmpCamera.isStreaming) rtmpCamera.stopStream() }
@@ -379,15 +420,24 @@ fun LiveScreen(
         }
 
         if (settings.showOverlay && settings.overlayText.isNotBlank()) {
+            val overlayColor = when (settings.overlayColor) {
+                "black" -> Color.Black
+                "yellow" -> Color.Yellow
+                else -> Color.White
+            }
+            val overlayAlign =
+                if (settings.overlayPosition == "top") Alignment.TopStart else Alignment.BottomStart
+            val overlayPadding = if (settings.overlayPosition == "top") {
+                Modifier.statusBarsPadding().padding(start = 20.dp, top = 64.dp)
+            } else {
+                Modifier.navigationBarsPadding().padding(start = 20.dp, bottom = 200.dp)
+            }
             Text(
                 text = settings.overlayText,
-                color = Color.White,
+                color = overlayColor,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .navigationBarsPadding()
-                    .padding(start = 20.dp, bottom = 200.dp)
+                fontSize = settings.overlaySize.sp,
+                modifier = Modifier.align(overlayAlign).then(overlayPadding)
             )
         }
 
@@ -483,9 +533,26 @@ fun LiveScreen(
             )
             if (isStreaming) {
                 Text(
-                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · dropped $droppedFrames frames",
+                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · dropped $droppedFrames frames" + if (congested) " · network congested" else "",
                     color = PrismMuted,
                     fontSize = 11.sp
+                )
+            }
+            if (status.startsWith("Failed") || status.startsWith("Reconnect failed")) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Retry",
+                    color = PrismPink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, PrismPink, RoundedCornerShape(50))
+                        .clickable {
+                            retries = 0
+                            startStreamNow()
+                        }
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -529,6 +596,8 @@ fun LiveScreen(
                             if (rtmpCamera.isStreaming) {
                                 runCatching { rtmpCamera.stopStream() }
                                     .onFailure { status = "Stop error: ${it.message}" }
+                                beep()
+                                vibrateNow()
                                 isStreaming = false
                                 countdown = 0
                                 preparedKey = null
@@ -635,6 +704,9 @@ private fun StreamSettingsSheet(
     isStreaming: Boolean,
     onLiveBitrateChange: (Int) -> Unit
 ) {
+    var showKey by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -667,13 +739,39 @@ private fun StreamSettingsSheet(
             onValueChange = { onSettingsChange(settings.copy(streamKey = it)) },
             label = { Text("Stream key") },
             singleLine = true,
+            visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
-        Text(
-            text = "Endpoint: ${settings.rtmpUrl.trim().trimEnd('/')}/${settings.streamKey.trim()}",
-            color = PrismMuted,
-            fontSize = 11.sp
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Endpoint: ${settings.rtmpUrl.trim().trimEnd('/')}/${if (showKey) settings.streamKey.trim() else "••••••"}",
+                color = PrismMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = if (showKey) "Hide key" else "Show key",
+                color = PrismPink,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clickable { showKey = !showKey }
+                    .padding(start = 8.dp)
+            )
+            Text(
+                text = "Copy",
+                color = PrismPink,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clickable {
+                        clipboard.setText(
+                            AnnotatedString(
+                                settings.rtmpUrl.trim().trimEnd('/') + "/" + settings.streamKey.trim()
+                            )
+                        )
+                    }
+                    .padding(start = 8.dp)
+            )
+        }
         Spacer(Modifier.height(10.dp))
 
         OutlinedTextField(
@@ -793,7 +891,62 @@ private fun StreamSettingsSheet(
                 )
             }
         }
+        Spacer(Modifier.height(10.dp))
+
+        Text("Overlay size", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OVERLAY_SIZE_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.overlaySize == option,
+                    onClick = { onSettingsChange(settings.copy(overlaySize = option)) },
+                    label = { Text(if (option == 12) "Small" else if (option == 16) "Medium" else "Large") }
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Text("Overlay position", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OVERLAY_POSITION_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.overlayPosition == option,
+                    onClick = { onSettingsChange(settings.copy(overlayPosition = option)) },
+                    label = { Text(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Text("Overlay color", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OVERLAY_COLOR_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.overlayColor == option,
+                    onClick = { onSettingsChange(settings.copy(overlayColor = option)) },
+                    label = { Text(option) }
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
+
+        ToggleRow(
+            title = "Show overlay",
+            subtitle = "Show the overlay text on the live screen",
+            checked = settings.showOverlay,
+            onChange = { onSettingsChange(settings.copy(showOverlay = it)) }
+        )
+        ToggleRow(
+            title = "Beep on start / stop",
+            subtitle = "Short sound when the stream starts or stops",
+            checked = settings.beep,
+            onChange = { onSettingsChange(settings.copy(beep = it)) }
+        )
+        ToggleRow(
+            title = "Vibrate on start / stop",
+            subtitle = "Short vibration when the stream starts or stops",
+            checked = settings.vibrate,
+            onChange = { onSettingsChange(settings.copy(vibrate = it)) }
+        )
 
         ToggleRow(
             title = "Mirror video",
