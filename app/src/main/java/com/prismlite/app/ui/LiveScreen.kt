@@ -162,6 +162,8 @@ fun LiveScreen(
     var clock by remember { mutableStateOf("") }
     var fpsActual by remember { mutableStateOf(0L) }
     var lastFrames by remember { mutableStateOf(0L) }
+    var kbpsActual by remember { mutableStateOf(0L) }
+    var lastBytes by remember { mutableStateOf(0L) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -523,6 +525,8 @@ fun LiveScreen(
                     val frames = client.getSentVideoFrames()
                     fpsActual = (frames - lastFrames).coerceAtLeast(0L)
                     lastFrames = frames
+                    kbpsActual = ((bytesSent - lastBytes) * 8 / 1000).coerceAtLeast(0L)
+                    lastBytes = bytesSent
                 }
             }
         } else {
@@ -530,6 +534,28 @@ fun LiveScreen(
             droppedFrames = 0L
             fpsActual = 0L
             lastFrames = 0L
+            kbpsActual = 0L
+            lastBytes = 0L
+        }
+    }
+
+    LaunchedEffect(settings.autoFocus) {
+        runCatching {
+            if (settings.autoFocus) rtmpCamera.enableAutoFocus() else rtmpCamera.disableAutoFocus()
+        }
+    }
+
+    LaunchedEffect(settings.stabilization) {
+        runCatching {
+            if (settings.stabilization) rtmpCamera.enableVideoStabilization()
+            else rtmpCamera.disableVideoStabilization()
+        }
+    }
+
+    LaunchedEffect(settings.opticalStabilization) {
+        runCatching {
+            if (settings.opticalStabilization) rtmpCamera.enableOpticalVideoStabilization()
+            else rtmpCamera.disableOpticalVideoStabilization()
         }
     }
 
@@ -588,6 +614,7 @@ fun LiveScreen(
                     })
                 }
             }
+            runCatching { if (lanternOn) rtmpCamera.disableLantern() }
             runCatching { toneGenerator?.release() }
             view.keepScreenOn = false
             runCatching { if (rtmpCamera.isRecording) rtmpCamera.stopRecord() }
@@ -650,6 +677,19 @@ fun LiveScreen(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = settings.overlaySize.sp,
                 modifier = Modifier.align(overlayAlign).then(overlayPadding)
+            )
+        }
+
+        if (settings.showStats && isStreaming) {
+            Text(
+                text = "$fpsActual fps · $kbpsActual kbps",
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 56.dp)
             )
         }
 
@@ -758,7 +798,7 @@ fun LiveScreen(
             )
             if (isStreaming) {
                 Text(
-                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · $fpsActual fps · dropped $droppedFrames" + if (congested) " · congested" else "",
+                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · $fpsActual fps · $kbpsActual kbps · dropped $droppedFrames" + if (congested) " · congested" else "",
                     color = PrismMuted,
                     fontSize = 11.sp
                 )
@@ -1219,6 +1259,30 @@ private fun StreamSettingsSheet(
         }
         Spacer(Modifier.height(8.dp))
 
+        ToggleRow(
+            title = "Auto focus",
+            subtitle = "Continuous auto focus on the camera",
+            checked = settings.autoFocus,
+            onChange = { onSettingsChange(settings.copy(autoFocus = it)) }
+        )
+        ToggleRow(
+            title = "Video stabilization",
+            subtitle = "Enable camera video stabilization",
+            checked = settings.stabilization,
+            onChange = { onSettingsChange(settings.copy(stabilization = it)) }
+        )
+        ToggleRow(
+            title = "Optical stabilization",
+            subtitle = "Enable optical (OIS) stabilization when supported",
+            checked = settings.opticalStabilization,
+            onChange = { onSettingsChange(settings.copy(opticalStabilization = it)) }
+        )
+        ToggleRow(
+            title = "Show stats on screen",
+            subtitle = "Show fps and kbps on the live screen",
+            checked = settings.showStats,
+            onChange = { onSettingsChange(settings.copy(showStats = it)) }
+        )
         ToggleRow(
             title = "Show clock",
             subtitle = "Show the current time on the live screen",

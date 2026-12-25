@@ -35,7 +35,11 @@ data class StreamSettings(
     val rotation: Int = 90,
     val stopRecordOnStop: Boolean = true,
     val showClock: Boolean = false,
-    val reconnectDelaySec: Int = 3
+    val reconnectDelaySec: Int = 3,
+    val autoFocus: Boolean = true,
+    val stabilization: Boolean = false,
+    val opticalStabilization: Boolean = false,
+    val showStats: Boolean = false
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")

@@ -42,7 +42,11 @@ object SettingsStore {
             rotation = p.getInt("rotation", 90),
             stopRecordOnStop = p.getBoolean("stopRecordOnStop", true),
             showClock = p.getBoolean("showClock", false),
-            reconnectDelaySec = p.getInt("reconnectDelaySec", 3)
+            reconnectDelaySec = p.getInt("reconnectDelaySec", 3),
+            autoFocus = p.getBoolean("autoFocus", true),
+            stabilization = p.getBoolean("stabilization", false),
+            opticalStabilization = p.getBoolean("opticalStabilization", false),
+            showStats = p.getBoolean("showStats", false)
         )
     }
 
@@ -83,6 +87,10 @@ object SettingsStore {
             .putBoolean("stopRecordOnStop", s.stopRecordOnStop)
             .putBoolean("showClock", s.showClock)
             .putInt("reconnectDelaySec", s.reconnectDelaySec)
+            .putBoolean("autoFocus", s.autoFocus)
+            .putBoolean("stabilization", s.stabilization)
+            .putBoolean("opticalStabilization", s.opticalStabilization)
+            .putBoolean("showStats", s.showStats)
             .apply()
     }
 }

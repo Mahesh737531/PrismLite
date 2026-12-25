@@ -27,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prismlite.app.model.StreamHistory
 import com.prismlite.app.ui.theme.PrismCyan
 import com.prismlite.app.ui.theme.PrismMuted
 import com.prismlite.app.ui.theme.PrismPink
@@ -46,6 +49,8 @@ import com.prismlite.app.ui.theme.PrismViolet
 
 @Composable
 fun HomeScreen(onOpen: (Screen) -> Unit) {
+    val context = LocalContext.current
+    val lastStream = remember { StreamHistory.list(context).firstOrNull() }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -107,6 +112,15 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
         }
 
         Spacer(Modifier.weight(0.5f))
+
+        if (lastStream != null) {
+            Text(
+                text = "Last stream: $lastStream",
+                color = PrismMuted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
