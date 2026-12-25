@@ -193,5 +193,96 @@ fun StudioScreen(
                 }
             }
         }
+        Spacer(Modifier.height(16.dp))
+
+        val photosDir = File(context.getExternalFilesDir(null), "photos")
+        fun listPhotos(): List<File> = (photosDir.listFiles()?.sortedByDescending { it.lastModified() }
+            ?: emptyList()).filter { it.isFile && it.name.endsWith(".png") }
+        var photos by remember { mutableStateOf(listPhotos()) }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(PrismSurface)
+                .border(1.dp, PrismSurfaceVariant, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Photos (${photos.size})",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (photos.isNotEmpty()) {
+                    Text(
+                        "Delete all",
+                        color = Color(0xFFFF2E63),
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable {
+                                photos.forEach { runCatching { it.delete() } }
+                                photos = listPhotos()
+                            }
+                            .padding(start = 8.dp)
+                    )
+                }
+            }
+            if (photos.isEmpty()) {
+                Text(
+                    "No screenshots yet - use the camera button on the LIVE screen.",
+                    color = PrismMuted,
+                    fontSize = 12.sp
+                )
+            } else {
+                photos.take(5).forEach { file ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${file.name} · ${file.length() / 1024} KB",
+                            color = PrismMuted,
+                            fontSize = 12.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Share",
+                            color = Color(0xFF00D1FF),
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    runCatching {
+                                        val uri = FileProvider.getUriForFile(
+                                            context,
+                                            context.packageName + ".fileprovider",
+                                            file
+                                        )
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "image/png"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share photo"))
+                                    }
+                                }
+                                .padding(start = 8.dp)
+                        )
+                        Text(
+                            text = "Delete",
+                            color = Color(0xFFFF2E63),
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    runCatching { file.delete() }
+                                    photos = listPhotos()
+                                }
+                                .padding(start = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
     }
 }

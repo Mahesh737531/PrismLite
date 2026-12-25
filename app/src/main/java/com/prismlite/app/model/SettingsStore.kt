@@ -48,7 +48,8 @@ object SettingsStore {
             opticalStabilization = p.getBoolean("opticalStabilization", false),
             showStats = p.getBoolean("showStats", false),
             filterLevel = p.getFloat("filterLevel", 1f),
-            protocol = p.getString("protocol", "RTMP") ?: "RTMP"
+            protocol = p.getString("protocol", "RTMP") ?: "RTMP",
+            maxRecordings = p.getInt("maxRecordings", 0)
         )
     }
 
@@ -95,6 +96,7 @@ object SettingsStore {
             .putBoolean("showStats", s.showStats)
             .putFloat("filterLevel", s.filterLevel)
             .putString("protocol", s.protocol)
+            .putInt("maxRecordings", s.maxRecordings)
             .apply()
     }
 }

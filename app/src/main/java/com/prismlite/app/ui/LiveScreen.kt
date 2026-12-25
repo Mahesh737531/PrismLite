@@ -9,7 +9,10 @@ import android.content.Context
 import android.provider.MediaStore
 import android.graphics.Bitmap
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.media.ToneGenerator
+import android.os.BatteryManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -103,6 +106,7 @@ import com.prismlite.app.ScreenCastService
 import com.prismlite.app.model.AUTO_STOP_OPTIONS
 import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
 import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
+import com.prismlite.app.model.MAX_RECORDINGS_OPTIONS
 import com.prismlite.app.model.OVERLAY_SIZE_OPTIONS
 import com.prismlite.app.model.PROTOCOL_OPTIONS
 import com.prismlite.app.model.ProfileStore
@@ -174,6 +178,8 @@ fun LiveScreen(
     var lastFrames by remember { mutableStateOf(0L) }
     var kbpsActual by remember { mutableStateOf(0L) }
     var lastBytes by remember { mutableStateOf(0L) }
+    var netLabel by remember { mutableStateOf("") }
+    var batteryPct by remember { mutableStateOf(-1) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -308,6 +314,42 @@ fun LiveScreen(
         }
     }
 
+    fun networkLabel(): String {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            when {
+                caps == null -> "offline"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WiFi"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                else -> "other"
+            }
+        } catch (e: Exception) {
+            ""
+        }
+    }
+
+    fun batteryPercent(): Int {
+        return try {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        } catch (e: Exception) {
+            -1
+        }
+    }
+
+    fun cleanupRecordings() {
+        if (settings.maxRecordings <= 0) return
+        runCatching {
+            val dir = File(context.getExternalFilesDir(null), "recordings")
+            val files = dir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".mp4") }
+                ?.sortedByDescending { it.lastModified() } ?: return
+            files.drop(settings.maxRecordings).forEach { runCatching { it.delete() } }
+        }
+    }
+
     fun stopRecording() {
         runCatching { rtmpCamera.stopRecord() }
         isRecording = false
@@ -317,6 +359,7 @@ fun LiveScreen(
             saveToGallery(file, "video/mp4")
         }
         recordFile = null
+        cleanupRecordings()
     }
 
     fun addHistory() {
@@ -559,6 +602,8 @@ fun LiveScreen(
                     lastFrames = frames
                     kbpsActual = ((bytesSent - lastBytes) * 8 / 1000).coerceAtLeast(0L)
                     lastBytes = bytesSent
+                    netLabel = networkLabel()
+                    batteryPct = batteryPercent()
                 }
             }
         } else {
@@ -830,9 +875,19 @@ fun LiveScreen(
                 color = if (isStreaming) PrismPink else PrismMuted,
                 fontSize = 12.sp
             )
+            if (isStreaming && netLabel == "Mobile") {
+                Text(
+                    text = "Mobile data — streaming uses your data plan",
+                    color = Color(0xFFFFC107),
+                    fontSize = 11.sp
+                )
+            }
             if (isStreaming) {
                 Text(
-                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · $fpsActual fps · $kbpsActual kbps · dropped $droppedFrames" + if (congested) " · congested" else "",
+                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · $fpsActual fps · $kbpsActual kbps · dropped $droppedFrames" +
+                        (if (congested) " · congested" else "") +
+                        (if (netLabel.isNotEmpty()) " · $netLabel" else "") +
+                        (if (batteryPct >= 0) " · ${batteryPct}%" else ""),
                     color = PrismMuted,
                     fontSize = 11.sp
                 )
@@ -1183,7 +1238,22 @@ private fun StreamSettingsSheet(
         )
         Spacer(Modifier.height(6.dp))
 
-        Text("Zoom: ${(settings.zoom * 4).toInt()}x", color = PrismMuted, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Zoom: ${(settings.zoom * 4).toInt()}x",
+                color = PrismMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f)
+            )
+            if (settings.zoom > 0f) {
+                Text(
+                    "Reset zoom",
+                    color = PrismPink,
+                    fontSize = 11.sp,
+                    modifier = Modifier.clickable { onSettingsChange(settings.copy(zoom = 0f)) }
+                )
+            }
+        }
         Slider(
             value = settings.zoom,
             onValueChange = { onSettingsChange(settings.copy(zoom = it)) },
@@ -1335,6 +1405,18 @@ private fun StreamSettingsSheet(
             checked = settings.showClock,
             onChange = { onSettingsChange(settings.copy(showClock = it)) }
         )
+
+        Text("Keep only last N recordings", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MAX_RECORDINGS_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.maxRecordings == option,
+                    onClick = { onSettingsChange(settings.copy(maxRecordings = option)) },
+                    label = { Text(if (option == 0) "Off" else "$option") }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
 
         Text("Reconnect delay", color = PrismMuted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
