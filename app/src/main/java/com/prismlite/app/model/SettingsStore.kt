@@ -20,7 +20,11 @@ object SettingsStore {
             noiseSuppressor = p.getBoolean("noiseSuppressor", false),
             codec = p.getString("codec", "H264") ?: "H264",
             autoReconnect = p.getBoolean("autoReconnect", true),
-            countdown = p.getBoolean("countdown", true)
+            countdown = p.getBoolean("countdown", true),
+            filter = p.getString("filter", "none") ?: "none",
+            mirror = p.getBoolean("mirror", false),
+            muteVideo = p.getBoolean("muteVideo", false),
+            autoStopMinutes = p.getInt("autoStopMinutes", 0)
         )
     }
 
@@ -39,6 +43,10 @@ object SettingsStore {
             .putString("codec", s.codec)
             .putBoolean("autoReconnect", s.autoReconnect)
             .putBoolean("countdown", s.countdown)
+            .putString("filter", s.filter)
+            .putBoolean("mirror", s.mirror)
+            .putBoolean("muteVideo", s.muteVideo)
+            .putInt("autoStopMinutes", s.autoStopMinutes)
             .apply()
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +32,7 @@ import com.prismlite.app.model.StreamSettings
 import com.prismlite.app.ui.theme.PrismMuted
 import com.prismlite.app.ui.theme.PrismSurface
 import com.prismlite.app.ui.theme.PrismSurfaceVariant
+import java.io.File
 
 @Composable
 fun StudioScreen(
@@ -93,6 +95,36 @@ fun StudioScreen(
         ) {
             Text("Overlay assets", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
             Text("Image, logo and sticker overlays are coming in the next build.", color = PrismMuted, fontSize = 12.sp)
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        val context = LocalContext.current
+        val recordings = (File(context.getExternalFilesDir(null), "recordings")
+            .listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList())
+            .filter { it.isFile && it.name.endsWith(".mp4") }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(PrismSurface)
+                .border(1.dp, PrismSurfaceVariant, RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text("Recordings (${recordings.size})", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            if (recordings.isEmpty()) {
+                Text("No recordings yet — use the record button on the LIVE screen.", color = PrismMuted, fontSize = 12.sp)
+            } else {
+                recordings.take(5).forEach { file ->
+                    Text(
+                        text = "${file.name} · ${file.length() / 1024 / 1024} MB",
+                        color = PrismMuted,
+                        fontSize = 12.sp
+                    )
+                }
+            }
         }
     }
 }

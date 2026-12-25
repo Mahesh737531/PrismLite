@@ -13,9 +13,15 @@ data class StreamSettings(
     val noiseSuppressor: Boolean = false,
     val codec: String = "H264",
     val autoReconnect: Boolean = true,
-    val countdown: Boolean = true
+    val countdown: Boolean = true,
+    val filter: String = "none",
+    val mirror: Boolean = false,
+    val muteVideo: Boolean = false,
+    val autoStopMinutes: Int = 0
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
 val FPS_OPTIONS = listOf(24, 30, 60)
 val CODEC_OPTIONS = listOf("H264", "H265")
+val FILTER_OPTIONS = listOf("none", "beauty", "grey", "negative")
+val AUTO_STOP_OPTIONS = listOf(0, 5, 15, 30)

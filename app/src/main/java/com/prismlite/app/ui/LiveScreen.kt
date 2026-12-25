@@ -1,6 +1,7 @@
 package com.prismlite.app.ui
 
 import android.Manifest
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -28,6 +29,9 @@ import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.FiberManualRecord
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -61,10 +65,15 @@ import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.encoder.input.video.CameraOpenException
+import com.pedro.encoder.input.gl.render.filters.BeautyFilterRender
+import com.pedro.encoder.input.gl.render.filters.GreyScaleFilterRender
+import com.pedro.encoder.input.gl.render.filters.NegativeFilterRender
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
+import com.prismlite.app.model.AUTO_STOP_OPTIONS
 import com.prismlite.app.model.CODEC_OPTIONS
+import com.prismlite.app.model.FILTER_OPTIONS
 import com.prismlite.app.model.FPS_OPTIONS
 import com.prismlite.app.model.RESOLUTION_OPTIONS
 import com.prismlite.app.model.StreamSettings
@@ -74,6 +83,7 @@ import com.prismlite.app.ui.theme.PrismSurface
 import com.prismlite.app.ui.theme.PrismSurfaceVariant
 import com.prismlite.app.ui.theme.PrismViolet
 import java.io.File
+import java.io.FileOutputStream
 import kotlinx.coroutines.delay
 
 private fun resolutionSize(resolution: String): Pair<Int, Int> = when (resolution) {
@@ -110,6 +120,9 @@ fun LiveScreen(
     var countdown by remember { mutableStateOf(0) }
     var retries by remember { mutableStateOf(0) }
     var reconnectTick by remember { mutableStateOf(0) }
+    var isPaused by remember { mutableStateOf(false) }
+    var bytesSent by remember { mutableStateOf(0L) }
+    var droppedFrames by remember { mutableStateOf(0L) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -169,6 +182,33 @@ fun LiveScreen(
         rtmpCamera.setAudioCodec(AudioCodec.AAC)
     }
 
+    fun applyFilter(name: String) {
+        val gl = rtmpCamera.getGlInterface()
+        when (name) {
+            "beauty" -> gl.setFilter(BeautyFilterRender())
+            "grey" -> gl.setFilter(GreyScaleFilterRender())
+            "negative" -> gl.setFilter(NegativeFilterRender())
+            else -> gl.clearFilters()
+        }
+    }
+
+    fun takeScreenshot() {
+        try {
+            rtmpCamera.getGlInterface().takePhoto { bitmap ->
+                if (bitmap != null) {
+                    val dir = File(context.getExternalFilesDir(null), "photos").apply { mkdirs() }
+                    val file = File(dir, "PRISM_${System.currentTimeMillis()}.png")
+                    FileOutputStream(file).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                    }
+                    status = "Photo saved"
+                }
+            }
+        } catch (e: Exception) {
+            status = "Screenshot failed: ${e.message}"
+        }
+    }
+
     fun configKey(): String =
         "${settings.resolution}-${settings.fps}-${settings.bitrateKbps}-${settings.codec}-${settings.echoCanceler}-${settings.noiseSuppressor}-${facing.name}"
 
@@ -189,6 +229,7 @@ fun LiveScreen(
         }
         rtmpCamera.startPreview(facing)
         rtmpCamera.setZoom(settings.zoom)
+        runCatching { applyFilter(settings.filter) }
         preparedKey = configKey()
         return true
     }
@@ -249,6 +290,49 @@ fun LiveScreen(
             }
         } else {
             elapsed = 0
+        }
+    }
+
+    LaunchedEffect(settings.filter) {
+        runCatching { applyFilter(settings.filter) }
+    }
+
+    LaunchedEffect(settings.mirror) {
+        runCatching {
+            val gl = rtmpCamera.getGlInterface()
+            gl.setIsStreamHorizontalFlip(settings.mirror)
+            gl.setIsPreviewHorizontalFlip(settings.mirror)
+        }
+    }
+
+    LaunchedEffect(settings.muteVideo) {
+        runCatching {
+            val gl = rtmpCamera.getGlInterface()
+            if (settings.muteVideo) gl.muteVideo() else gl.unMuteVideo()
+        }
+    }
+
+    LaunchedEffect(isStreaming) {
+        if (isStreaming) {
+            while (true) {
+                delay(1000)
+                runCatching {
+                    val client = rtmpCamera.getStreamClient()
+                    bytesSent = client.getBytesSend()
+                    droppedFrames = client.getDroppedVideoFrames()
+                }
+            }
+        } else {
+            bytesSent = 0L
+            droppedFrames = 0L
+        }
+    }
+
+    LaunchedEffect(elapsed) {
+        if (settings.autoStopMinutes > 0 && isStreaming && elapsed >= settings.autoStopMinutes * 60) {
+            runCatching { rtmpCamera.stopStream() }
+            isStreaming = false
+            status = "Auto-stopped after ${settings.autoStopMinutes} min"
         }
     }
 
@@ -337,6 +421,28 @@ fun LiveScreen(
                     tint = if (lanternOn) PrismPink else Color.White
                 )
             }
+            IconButton(onClick = { takeScreenshot() }) {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = "Screenshot", tint = Color.White)
+            }
+            if (isRecording) {
+                IconButton(onClick = {
+                    if (isPaused) {
+                        runCatching { rtmpCamera.resumeRecord() }
+                        isPaused = false
+                        status = "Recording…"
+                    } else {
+                        runCatching { rtmpCamera.pauseRecord() }
+                        isPaused = true
+                        status = "Recording paused"
+                    }
+                }) {
+                    Icon(
+                        if (isPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
+                        contentDescription = "Pause recording",
+                        tint = Color.White
+                    )
+                }
+            }
             IconButton(onClick = {
                 if (!rtmpCamera.isStreaming) {
                     try {
@@ -375,6 +481,13 @@ fun LiveScreen(
                 color = if (isStreaming) PrismPink else PrismMuted,
                 fontSize = 12.sp
             )
+            if (isStreaming) {
+                Text(
+                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · dropped $droppedFrames frames",
+                    color = PrismMuted,
+                    fontSize = 11.sp
+                )
+            }
             Spacer(Modifier.height(8.dp))
 
             Row(
@@ -656,6 +769,45 @@ private fun StreamSettingsSheet(
             checked = settings.countdown,
             onChange = { onSettingsChange(settings.copy(countdown = it)) }
         )
+        Spacer(Modifier.height(10.dp))
+
+        Text("Video filter", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FILTER_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.filter == option,
+                    onClick = { onSettingsChange(settings.copy(filter = option)) },
+                    label = { Text(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        Text("Auto stop after", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AUTO_STOP_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.autoStopMinutes == option,
+                    onClick = { onSettingsChange(settings.copy(autoStopMinutes = option)) },
+                    label = { Text(if (option == 0) "Off" else "${option}m") }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        ToggleRow(
+            title = "Mirror video",
+            subtitle = "Flip the video horizontally",
+            checked = settings.mirror,
+            onChange = { onSettingsChange(settings.copy(mirror = it)) }
+        )
+        ToggleRow(
+            title = "Mute video",
+            subtitle = "Send audio only (camera frame frozen)",
+            checked = settings.muteVideo,
+            onChange = { onSettingsChange(settings.copy(muteVideo = it)) }
+        )
+
         Spacer(Modifier.height(8.dp))
         Text(
             text = "Resolution / FPS / codec changes apply the next time you go live.",
