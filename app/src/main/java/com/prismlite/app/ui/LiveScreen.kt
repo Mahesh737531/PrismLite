@@ -3,7 +3,6 @@ package com.prismlite.app.ui
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.CameraSelector
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Cameraswitch
-import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -38,6 +35,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,10 +46,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.prismlite.app.camera.CameraPreview
+import androidx.compose.ui.viewinterop.AndroidView
+import com.pedro.common.AudioCodec
+import com.pedro.common.ConnectChecker
+import com.pedro.common.VideoCodec
+import com.pedro.encoder.input.video.CameraHelper
+import com.pedro.encoder.input.video.CameraOpenException
+import com.pedro.library.rtmp.RtmpCamera2
+import com.pedro.library.view.OpenGlView
 import com.prismlite.app.model.FPS_OPTIONS
 import com.prismlite.app.model.RESOLUTION_OPTIONS
 import com.prismlite.app.model.StreamSettings
@@ -61,6 +67,12 @@ import com.prismlite.app.ui.theme.PrismSurface
 import com.prismlite.app.ui.theme.PrismSurfaceVariant
 import com.prismlite.app.ui.theme.PrismViolet
 
+private fun resolutionSize(resolution: String): Pair<Int, Int> = when (resolution) {
+    "720p" -> 1280 to 720
+    "1440p" -> 2560 to 1440
+    else -> 1920 to 1080
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveScreen(
@@ -68,25 +80,96 @@ fun LiveScreen(
     onSettingsChange: (StreamSettings) -> Unit,
     onBack: () -> Unit
 ) {
-    var lensFacing by remember { mutableStateOf(CameraSelector.LENS_FACING_BACK) }
-    var isLive by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    var isStreaming by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("Idle") }
+    var facing by remember { mutableStateOf(CameraHelper.Facing.BACK) }
     var showSheet by remember { mutableStateOf(false) }
-    var hasCamera by remember { mutableStateOf(false) }
+    var hasPermissions by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted -> hasCamera = granted }
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        hasPermissions = result[Manifest.permission.CAMERA] == true &&
+            result[Manifest.permission.RECORD_AUDIO] == true
+    }
 
     LaunchedEffect(Unit) {
-        if (!hasCamera) permissionLauncher.launch(Manifest.permission.CAMERA)
+        permissionLauncher.launch(
+            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        )
+    }
+
+    val connectChecker = remember {
+        object : ConnectChecker {
+            override fun onConnectionStarted(url: String) {
+                status = "Connecting…"
+            }
+
+            override fun onConnectionSuccess() {
+                isStreaming = true
+                status = "Live"
+            }
+
+            override fun onConnectionFailed(reason: String) {
+                isStreaming = false
+                status = "Failed: $reason"
+            }
+
+            override fun onDisconnect() {
+                isStreaming = false
+                status = "Disconnected"
+            }
+
+            override fun onAuthError() {
+                isStreaming = false
+                status = "Auth error"
+            }
+
+            override fun onAuthSuccess() {
+                status = "Auth OK"
+            }
+        }
+    }
+
+    val openGlView = remember { OpenGlView(context) }
+    val rtmpCamera = remember { RtmpCamera2(openGlView, connectChecker) }
+
+    LaunchedEffect(Unit) {
+        rtmpCamera.setVideoCodec(VideoCodec.H264)
+        rtmpCamera.setAudioCodec(AudioCodec.AAC)
+    }
+
+    fun preparePreview() {
+        if (!hasPermissions || rtmpCamera.isStreaming) return
+        val (w, h) = resolutionSize(settings.resolution)
+        val rotation = CameraHelper.getCameraOrientation(context)
+        rtmpCamera.prepareAudio(128 * 1024, 44100, true)
+        rtmpCamera.prepareVideo(w, h, settings.fps, settings.bitrateKbps * 1000, 2, rotation)
+        if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
+        rtmpCamera.startPreview(facing)
+    }
+
+    LaunchedEffect(hasPermissions) {
+        if (hasPermissions) preparePreview()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
+            if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
-        if (hasCamera) {
-            CameraPreview(modifier = Modifier.fillMaxSize(), lensFacing = lensFacing)
-        } else {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { openGlView }
+        )
+
+        if (!hasPermissions) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Camera permission required", color = Color.White, fontSize = 14.sp)
+                Text("Camera and microphone permission required", color = Color.White, fontSize = 14.sp)
             }
         }
 
@@ -99,7 +182,7 @@ fun LiveScreen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .navigationBarsPadding()
-                    .padding(start = 20.dp, bottom = 190.dp)
+                    .padding(start = 20.dp, bottom = 200.dp)
             )
         }
 
@@ -114,12 +197,16 @@ fun LiveScreen(
                 Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = { }) {
-                Icon(Icons.Outlined.FlashOn, contentDescription = "Flash", tint = Color.White)
-            }
             IconButton(onClick = {
-                lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK)
-                    CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
+                if (!rtmpCamera.isStreaming) {
+                    try {
+                        rtmpCamera.switchCamera()
+                        facing = if (facing == CameraHelper.Facing.BACK) CameraHelper.Facing.FRONT
+                        else CameraHelper.Facing.BACK
+                    } catch (e: CameraOpenException) {
+                        status = "Camera switch failed"
+                    }
+                }
             }) {
                 Icon(Icons.Outlined.Cameraswitch, contentDescription = "Switch camera", tint = Color.White)
             }
@@ -141,18 +228,40 @@ fun LiveScreen(
                 ModeChip("Screen", selected = false, onClick = { })
                 ModeChip("VTuber", selected = false, onClick = { })
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+
+            Text(text = status, color = PrismMuted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
 
             Box(
                 modifier = Modifier
                     .size(88.dp)
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(PrismPink, PrismViolet)))
-                    .clickable { isLive = !isLive },
+                    .clickable {
+                        if (rtmpCamera.isStreaming) {
+                            rtmpCamera.stopStream()
+                            isStreaming = false
+                            status = "Stopped"
+                        } else if (settings.streamKey.isBlank()) {
+                            status = "Stream key required"
+                        } else if (hasPermissions) {
+                            val (w, h) = resolutionSize(settings.resolution)
+                            val rotation = CameraHelper.getCameraOrientation(context)
+                            rtmpCamera.prepareAudio(128 * 1024, 44100, true)
+                            rtmpCamera.prepareVideo(
+                                w, h, settings.fps, settings.bitrateKbps * 1000, 2, rotation
+                            )
+                            if (!rtmpCamera.isOnPreview) rtmpCamera.startPreview(facing)
+                            val url = settings.rtmpUrl.trimEnd('/') + "/" + settings.streamKey.trimStart('/')
+                            rtmpCamera.startStream(url)
+                            status = "Connecting…"
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (isLive) "STOP" else "LIVE",
+                    text = if (isStreaming) "STOP" else "LIVE",
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp,
@@ -161,7 +270,7 @@ fun LiveScreen(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                text = if (isLive) "Streaming (UI only)" else "${settings.resolution} · ${settings.fps} fps · ${settings.bitrateKbps} kbps",
+                text = "${settings.resolution} · ${settings.fps} fps · ${settings.bitrateKbps} kbps",
                 color = PrismMuted,
                 fontSize = 12.sp
             )
@@ -271,7 +380,7 @@ private fun StreamSettingsSheet(
         )
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Note: RTMP publishing is not wired in this build yet — UI + camera preview only.",
+            text = "Resolution/FPS/bitrate changes apply the next time you go live.",
             color = PrismMuted,
             fontSize = 11.sp
         )
