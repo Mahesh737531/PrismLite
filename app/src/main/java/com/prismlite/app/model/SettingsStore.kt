@@ -1,0 +1,44 @@
+package com.prismlite.app.model
+
+import android.content.Context
+
+object SettingsStore {
+    private const val PREFS = "prismlite_settings"
+
+    fun load(context: Context): StreamSettings {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return StreamSettings(
+            rtmpUrl = p.getString("rtmpUrl", "rtmp://live.example.com/app") ?: "rtmp://live.example.com/app",
+            streamKey = p.getString("streamKey", "") ?: "",
+            resolution = p.getString("resolution", "1080p") ?: "1080p",
+            fps = p.getInt("fps", 30),
+            bitrateKbps = p.getInt("bitrateKbps", 4000),
+            overlayText = p.getString("overlayText", "@prismlite") ?: "@prismlite",
+            showOverlay = p.getBoolean("showOverlay", true),
+            zoom = p.getFloat("zoom", 0f),
+            echoCanceler = p.getBoolean("echoCanceler", false),
+            noiseSuppressor = p.getBoolean("noiseSuppressor", false),
+            codec = p.getString("codec", "H264") ?: "H264",
+            autoReconnect = p.getBoolean("autoReconnect", true),
+            countdown = p.getBoolean("countdown", true)
+        )
+    }
+
+    fun save(context: Context, s: StreamSettings) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("rtmpUrl", s.rtmpUrl)
+            .putString("streamKey", s.streamKey)
+            .putString("resolution", s.resolution)
+            .putInt("fps", s.fps)
+            .putInt("bitrateKbps", s.bitrateKbps)
+            .putString("overlayText", s.overlayText)
+            .putBoolean("showOverlay", s.showOverlay)
+            .putFloat("zoom", s.zoom)
+            .putBoolean("echoCanceler", s.echoCanceler)
+            .putBoolean("noiseSuppressor", s.noiseSuppressor)
+            .putString("codec", s.codec)
+            .putBoolean("autoReconnect", s.autoReconnect)
+            .putBoolean("countdown", s.countdown)
+            .apply()
+    }
+}

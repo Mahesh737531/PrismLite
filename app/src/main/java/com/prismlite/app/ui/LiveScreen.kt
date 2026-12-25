@@ -25,6 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.FlashOff
+import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -33,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -47,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,8 +61,10 @@ import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.encoder.input.video.CameraOpenException
+import com.pedro.library.base.recording.RecordController
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.view.OpenGlView
+import com.prismlite.app.model.CODEC_OPTIONS
 import com.prismlite.app.model.FPS_OPTIONS
 import com.prismlite.app.model.RESOLUTION_OPTIONS
 import com.prismlite.app.model.StreamSettings
@@ -66,11 +73,19 @@ import com.prismlite.app.ui.theme.PrismPink
 import com.prismlite.app.ui.theme.PrismSurface
 import com.prismlite.app.ui.theme.PrismSurfaceVariant
 import com.prismlite.app.ui.theme.PrismViolet
+import java.io.File
+import kotlinx.coroutines.delay
 
 private fun resolutionSize(resolution: String): Pair<Int, Int> = when (resolution) {
     "720p" -> 1280 to 720
     "1440p" -> 2560 to 1440
     else -> 1920 to 1080
+}
+
+private fun formatElapsed(seconds: Int): String {
+    val m = seconds / 60
+    val s = seconds % 60
+    return "%02d:%02d".format(m, s)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -81,12 +96,20 @@ fun LiveScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+
     var isStreaming by remember { mutableStateOf(false) }
+    var isRecording by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Idle") }
     var facing by remember { mutableStateOf(CameraHelper.Facing.BACK) }
     var showSheet by remember { mutableStateOf(false) }
     var hasPermissions by remember { mutableStateOf(false) }
     var preparedKey by remember { mutableStateOf<String?>(null) }
+    var lanternOn by remember { mutableStateOf(false) }
+    var elapsed by remember { mutableStateOf(0) }
+    var countdown by remember { mutableStateOf(0) }
+    var retries by remember { mutableStateOf(0) }
+    var reconnectTick by remember { mutableStateOf(0) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -109,12 +132,17 @@ fun LiveScreen(
 
             override fun onConnectionSuccess() {
                 isStreaming = true
+                retries = 0
                 status = "Live"
             }
 
             override fun onConnectionFailed(reason: String) {
                 isStreaming = false
                 status = "Failed: $reason"
+                if (settings.autoReconnect && retries < 3) {
+                    retries += 1
+                    reconnectTick += 1
+                }
             }
 
             override fun onDisconnect() {
@@ -137,19 +165,21 @@ fun LiveScreen(
     val rtmpCamera = remember { RtmpCamera2(openGlView, connectChecker) }
 
     LaunchedEffect(Unit) {
-        rtmpCamera.setVideoCodec(VideoCodec.H264)
         rtmpCamera.setAudioCodec(AudioCodec.AAC)
     }
 
     fun configKey(): String =
-        "${settings.resolution}-${settings.fps}-${settings.bitrateKbps}-${facing.name}"
+        "${settings.resolution}-${settings.fps}-${settings.bitrateKbps}-${settings.codec}-${settings.echoCanceler}-${settings.noiseSuppressor}-${facing.name}"
 
     fun prepareStream(): Boolean {
         if (!hasPermissions) return false
         val (w, h) = resolutionSize(settings.resolution)
         val rotation = CameraHelper.getCameraOrientation(context)
         if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
-        val audioOk = rtmpCamera.prepareAudio(128 * 1024, 44100, true)
+        rtmpCamera.setVideoCodec(if (settings.codec == "H265") VideoCodec.H265 else VideoCodec.H264)
+        val audioOk = rtmpCamera.prepareAudio(
+            128 * 1024, 44100, true, settings.echoCanceler, settings.noiseSuppressor
+        )
         val videoOk = rtmpCamera.prepareVideo(w, h, settings.fps, settings.bitrateKbps * 1000, 2, rotation)
         if (!audioOk || !videoOk) {
             status = "Prepare failed - try 720p / lower bitrate"
@@ -157,16 +187,71 @@ fun LiveScreen(
             return false
         }
         rtmpCamera.startPreview(facing)
+        rtmpCamera.setZoom(settings.zoom)
         preparedKey = configKey()
         return true
+    }
+
+    fun startStreamNow() {
+        if (rtmpCamera.isStreaming) return
+        if (settings.streamKey.isBlank()) {
+            status = "Stream key required"
+            return
+        }
+        if (!settings.rtmpUrl.startsWith("rtmp")) {
+            status = "RTMP URL must start with rtmp:// or rtmps://"
+            return
+        }
+        if (!hasPermissions) return
+        if (preparedKey != configKey() && !prepareStream()) return
+        val url = settings.rtmpUrl.trimEnd('/') + "/" + settings.streamKey.trimStart('/')
+        rtmpCamera.startStream(url)
+        status = "Connecting…"
     }
 
     LaunchedEffect(hasPermissions) {
         if (hasPermissions) prepareStream()
     }
 
+    LaunchedEffect(isStreaming, isRecording) {
+        view.keepScreenOn = isStreaming || isRecording
+    }
+
+    LaunchedEffect(isStreaming) {
+        if (isStreaming) {
+            elapsed = 0
+            while (true) {
+                delay(1000)
+                elapsed += 1
+            }
+        } else {
+            elapsed = 0
+        }
+    }
+
+    LaunchedEffect(countdown) {
+        if (countdown > 0) {
+            delay(1000)
+            countdown -= 1
+            if (countdown == 0) startStreamNow()
+        }
+    }
+
+    LaunchedEffect(reconnectTick) {
+        if (reconnectTick == 0) return@LaunchedEffect
+        delay(3000)
+        if (settings.streamKey.isNotBlank()) {
+            if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
+            val url = settings.rtmpUrl.trimEnd('/') + "/" + settings.streamKey.trimStart('/')
+            status = "Reconnecting (${retries}/3)…"
+            rtmpCamera.startStream(url)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
+            view.keepScreenOn = false
+            if (rtmpCamera.isRecording) rtmpCamera.stopRecord()
             if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
             if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
         }
@@ -209,6 +294,25 @@ fun LiveScreen(
             }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = {
+                if (lanternOn) {
+                    rtmpCamera.disableLantern()
+                    lanternOn = false
+                } else {
+                    try {
+                        rtmpCamera.enableLantern()
+                        lanternOn = true
+                    } catch (e: Exception) {
+                        status = "Torch not available"
+                    }
+                }
+            }) {
+                Icon(
+                    if (lanternOn) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
+                    contentDescription = "Torch",
+                    tint = if (lanternOn) PrismPink else Color.White
+                )
+            }
+            IconButton(onClick = {
                 if (!rtmpCamera.isStreaming) {
                     try {
                         rtmpCamera.switchCamera()
@@ -241,44 +345,92 @@ fun LiveScreen(
             }
             Spacer(Modifier.height(12.dp))
 
-            Text(text = status, color = PrismMuted, fontSize = 12.sp)
+            Text(
+                text = if (isStreaming) "● $status  ${formatElapsed(elapsed)}" else status,
+                color = if (isStreaming) PrismPink else PrismMuted,
+                fontSize = 12.sp
+            )
             Spacer(Modifier.height(8.dp))
 
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(PrismPink, PrismViolet)))
-                    .clickable {
-                        if (rtmpCamera.isStreaming) {
-                            rtmpCamera.stopStream()
-                            isStreaming = false
-                            preparedKey = null
-                            status = "Stopped"
-                        } else if (settings.streamKey.isBlank()) {
-                            status = "Stream key required"
-                        } else if (!settings.rtmpUrl.startsWith("rtmp")) {
-                            status = "RTMP URL must start with rtmp:// or rtmps://"
-                        } else if (hasPermissions) {
-                            if (preparedKey != configKey() && !prepareStream()) return@clickable
-                            val url = settings.rtmpUrl.trimEnd('/') + "/" + settings.streamKey.trimStart('/')
-                            rtmpCamera.startStream(url)
-                            status = "Connecting…"
-                        }
-                    },
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(28.dp)
             ) {
-                Text(
-                    text = if (isStreaming) "STOP" else "LIVE",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    letterSpacing = 1.sp
-                )
+                IconButton(onClick = {
+                    if (rtmpCamera.isRecording) {
+                        rtmpCamera.stopRecord()
+                        isRecording = false
+                        status = "Recording stopped"
+                    } else {
+                        val dir = File(context.getExternalFilesDir(null), "recordings").apply { mkdirs() }
+                        val file = File(dir, "PRISM_${System.currentTimeMillis()}.mp4")
+                        try {
+                            rtmpCamera.startRecord(file.absolutePath) { recordStatus ->
+                                isRecording = recordStatus == RecordController.Status.RECORDING
+                            }
+                            isRecording = true
+                            status = "Recording…"
+                        } catch (e: Exception) {
+                            status = "Record failed: ${e.message}"
+                        }
+                    }
+                }) {
+                    Icon(
+                        Icons.Outlined.FiberManualRecord,
+                        contentDescription = "Record",
+                        tint = if (isRecording) PrismPink else Color.White
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(PrismPink, PrismViolet)))
+                        .clickable {
+                            if (rtmpCamera.isStreaming) {
+                                rtmpCamera.stopStream()
+                                isStreaming = false
+                                countdown = 0
+                                preparedKey = null
+                                status = "Stopped"
+                            } else if (countdown > 0) {
+                                countdown = 0
+                                status = "Cancelled"
+                            } else if (settings.countdown) {
+                                status = "Starting in 3…"
+                                countdown = 3
+                            } else {
+                                startStreamNow()
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = when {
+                            isStreaming -> "STOP"
+                            countdown > 0 -> "$countdown"
+                            else -> "LIVE"
+                        },
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        letterSpacing = 1.sp
+                    )
+                }
+
+                IconButton(onClick = {
+                    val newZoom = if (settings.zoom >= 1f) 0f else (settings.zoom + 0.25f).coerceAtMost(1f)
+                    onSettingsChange(settings.copy(zoom = newZoom))
+                    rtmpCamera.setZoom(newZoom)
+                }) {
+                    Text("${(settings.zoom * 4).toInt()}x", color = Color.White, fontSize = 13.sp)
+                }
             }
+
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "${settings.resolution} · ${settings.fps} fps · ${settings.bitrateKbps} kbps",
+                text = "${settings.resolution} · ${settings.fps} fps · ${settings.bitrateKbps} kbps · ${settings.codec}",
                 color = PrismMuted,
                 fontSize = 12.sp
             )
@@ -292,7 +444,11 @@ fun LiveScreen(
         ) {
             StreamSettingsSheet(
                 settings = settings,
-                onSettingsChange = onSettingsChange
+                onSettingsChange = onSettingsChange,
+                isStreaming = isStreaming,
+                onLiveBitrateChange = { kbps ->
+                    if (rtmpCamera.isStreaming) rtmpCamera.setVideoBitrateOnFly(kbps * 1000)
+                }
             )
         }
     }
@@ -315,9 +471,30 @@ private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 14.sp)
+            Text(subtitle, color = PrismMuted, fontSize = 11.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
 private fun StreamSettingsSheet(
     settings: StreamSettings,
-    onSettingsChange: (StreamSettings) -> Unit
+    onSettingsChange: (StreamSettings) -> Unit,
+    isStreaming: Boolean,
+    onLiveBitrateChange: (Int) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -328,6 +505,14 @@ private fun StreamSettingsSheet(
     ) {
         Text("Stream settings", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(16.dp))
+
+        Text("Quality preset", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PresetChip("Low 720p", "720p", 30, 2500, settings, onSettingsChange)
+            PresetChip("Medium 1080p", "1080p", 30, 4500, settings, onSettingsChange)
+            PresetChip("High 1080p60", "1080p", 60, 6500, settings, onSettingsChange)
+        }
+        Spacer(Modifier.height(12.dp))
 
         OutlinedTextField(
             value = settings.rtmpUrl,
@@ -380,17 +565,89 @@ private fun StreamSettingsSheet(
         }
         Spacer(Modifier.height(10.dp))
 
-        Text("Bitrate: ${settings.bitrateKbps} kbps", color = PrismMuted, fontSize = 12.sp)
+        Text("Codec", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            CODEC_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.codec == option,
+                    onClick = { onSettingsChange(settings.copy(codec = option)) },
+                    label = { Text(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+
+        Text(
+            text = "Bitrate: ${settings.bitrateKbps} kbps" + if (isStreaming) " (applies live)" else "",
+            color = PrismMuted,
+            fontSize = 12.sp
+        )
         Slider(
             value = settings.bitrateKbps.toFloat(),
-            onValueChange = { onSettingsChange(settings.copy(bitrateKbps = it.toInt())) },
+            onValueChange = {
+                val kbps = it.toInt()
+                onSettingsChange(settings.copy(bitrateKbps = kbps))
+                onLiveBitrateChange(kbps)
+            },
             valueRange = 500f..12000f
         )
         Spacer(Modifier.height(6.dp))
+
+        Text("Zoom: ${(settings.zoom * 4).toInt()}x", color = PrismMuted, fontSize = 12.sp)
+        Slider(
+            value = settings.zoom,
+            onValueChange = { onSettingsChange(settings.copy(zoom = it)) },
+            valueRange = 0f..1f
+        )
+        Spacer(Modifier.height(8.dp))
+
+        ToggleRow(
+            title = "Echo canceler",
+            subtitle = "Reduce echo in the microphone audio",
+            checked = settings.echoCanceler,
+            onChange = { onSettingsChange(settings.copy(echoCanceler = it)) }
+        )
+        ToggleRow(
+            title = "Noise suppressor",
+            subtitle = "Reduce background noise",
+            checked = settings.noiseSuppressor,
+            onChange = { onSettingsChange(settings.copy(noiseSuppressor = it)) }
+        )
+        ToggleRow(
+            title = "Auto reconnect",
+            subtitle = "Retry up to 3 times when the connection fails",
+            checked = settings.autoReconnect,
+            onChange = { onSettingsChange(settings.copy(autoReconnect = it)) }
+        )
+        ToggleRow(
+            title = "Countdown before going live",
+            subtitle = "3 second countdown when you press LIVE",
+            checked = settings.countdown,
+            onChange = { onSettingsChange(settings.copy(countdown = it)) }
+        )
+        Spacer(Modifier.height(8.dp))
         Text(
-            text = "Resolution/FPS/bitrate changes apply the next time you go live.",
+            text = "Resolution / FPS / codec changes apply the next time you go live.",
             color = PrismMuted,
             fontSize = 11.sp
         )
     }
+}
+
+@Composable
+private fun PresetChip(
+    label: String,
+    resolution: String,
+    fps: Int,
+    bitrateKbps: Int,
+    settings: StreamSettings,
+    onSettingsChange: (StreamSettings) -> Unit
+) {
+    FilterChip(
+        selected = settings.resolution == resolution && settings.fps == fps && settings.bitrateKbps == bitrateKbps,
+        onClick = {
+            onSettingsChange(settings.copy(resolution = resolution, fps = fps, bitrateKbps = bitrateKbps))
+        },
+        label = { Text(label) }
+    )
 }
