@@ -82,8 +82,6 @@ import androidx.core.content.ContextCompat
 import com.pedro.common.AudioCodec
 import com.pedro.common.ConnectChecker
 import com.pedro.common.VideoCodec
-import com.pedro.encoder.input.sources.audio.MicrophoneSource
-import com.pedro.encoder.input.sources.audio.NoAudioSource
 import com.pedro.encoder.input.video.CameraHelper
 import com.pedro.encoder.input.video.CameraOpenException
 import com.pedro.encoder.input.gl.render.filters.BeautyFilterRender
@@ -503,9 +501,7 @@ fun LiveScreen(
 
     LaunchedEffect(settings.muteAudio) {
         runCatching {
-            rtmpCamera.changeAudioSource(
-                if (settings.muteAudio) NoAudioSource() else MicrophoneSource()
-            )
+            if (settings.muteAudio) rtmpCamera.disableAudio() else rtmpCamera.enableAudio()
         }
     }
 
