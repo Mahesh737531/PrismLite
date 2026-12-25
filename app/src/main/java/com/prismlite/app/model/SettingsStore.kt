@@ -52,7 +52,10 @@ object SettingsStore {
             maxRecordings = p.getInt("maxRecordings", 0),
             exposure = p.getInt("exposure", 0),
             lowBatteryStop = p.getInt("lowBatteryStop", 0),
-            showTimer = p.getBoolean("showTimer", false)
+            showTimer = p.getBoolean("showTimer", false),
+            multiEnabled = p.getBoolean("multiEnabled", false),
+            multiUrl = p.getString("multiUrl", "") ?: "",
+            multiKey = p.getString("multiKey", "") ?: ""
         )
     }
 
@@ -103,6 +106,9 @@ object SettingsStore {
             .putInt("exposure", s.exposure)
             .putInt("lowBatteryStop", s.lowBatteryStop)
             .putBoolean("showTimer", s.showTimer)
+            .putBoolean("multiEnabled", s.multiEnabled)
+            .putString("multiUrl", s.multiUrl)
+            .putString("multiKey", s.multiKey)
             .apply()
     }
 }

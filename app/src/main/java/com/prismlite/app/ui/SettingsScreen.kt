@@ -78,7 +78,7 @@ fun SettingsScreen(settings: StreamSettings, onBack: () -> Unit, onReset: () -> 
         ) {
             Text("PrismLite", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Version 1.15.0 (build 22)", color = PrismMuted, fontSize = 12.sp)
+            Text("Version 2.0.0 (build 23)", color = PrismMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Text(
                 "UI study inspired by PRISM Live Studio. Not affiliated with NAVER Corp.",

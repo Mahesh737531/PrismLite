@@ -99,6 +99,8 @@ import com.pedro.encoder.input.gl.render.filters.SepiaFilterRender
 import com.pedro.encoder.input.gl.render.filters.TemperatureFilterRender
 import com.pedro.library.base.recording.RecordController
 import com.pedro.library.base.Camera2Base
+import com.pedro.library.multiple.MultiCamera2
+import com.pedro.library.multiple.MultiType
 import com.pedro.library.rtmp.RtmpCamera2
 import com.pedro.library.rtsp.RtspCamera2
 import com.pedro.library.srt.SrtCamera2
@@ -184,6 +186,7 @@ fun LiveScreen(
     var batteryPct by remember { mutableStateOf(-1) }
     var exposureMin by remember { mutableStateOf(0) }
     var exposureMax by remember { mutableStateOf(0) }
+    var multiStatus by remember { mutableStateOf("") }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -236,11 +239,41 @@ fun LiveScreen(
         }
     }
 
+    val multiChecker = remember {
+        object : ConnectChecker {
+            override fun onConnectionStarted(url: String) {
+                multiStatus = "2: connecting…"
+            }
+
+            override fun onConnectionSuccess() {
+                multiStatus = "2: Live"
+            }
+
+            override fun onConnectionFailed(reason: String) {
+                multiStatus = "2: failed ($reason)"
+            }
+
+            override fun onDisconnect() {
+                multiStatus = "2: disconnected"
+            }
+
+            override fun onAuthError() {
+                multiStatus = "2: auth error"
+            }
+
+            override fun onAuthSuccess() {
+                multiStatus = "2: auth OK"
+            }
+        }
+    }
+
     val openGlView = remember { OpenGlView(context) }
-    val rtmpCamera: Camera2Base = remember(settings.protocol) {
-        when (settings.protocol) {
-            "RTSP" -> RtspCamera2(openGlView, connectChecker)
-            "SRT" -> SrtCamera2(openGlView, connectChecker)
+    val rtmpCamera: Camera2Base = remember(settings.protocol, settings.multiEnabled) {
+        when {
+            settings.multiEnabled && settings.protocol == "RTMP" ->
+                MultiCamera2(openGlView, arrayOf(connectChecker, multiChecker), null, null, null)
+            settings.protocol == "RTSP" -> RtspCamera2(openGlView, connectChecker)
+            settings.protocol == "SRT" -> SrtCamera2(openGlView, connectChecker)
             else -> RtmpCamera2(openGlView, connectChecker)
         }
     }
@@ -380,6 +413,17 @@ fun LiveScreen(
         cleanupRecordings()
     }
 
+    fun stopAllStreams() {
+        val multi = rtmpCamera as? MultiCamera2
+        if (multi != null) {
+            runCatching { multi.stopStream(MultiType.RTMP, 0) }
+            runCatching { multi.stopStream(MultiType.RTMP, 1) }
+        } else {
+            runCatching { rtmpCamera.stopStream() }
+        }
+        multiStatus = ""
+    }
+
     fun addHistory() {
         if (elapsed > 0) {
             val stamp = SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date())
@@ -479,6 +523,23 @@ fun LiveScreen(
         }
     }
 
+    fun buildSecondUrl(): String? {
+        val base = settings.multiUrl.trim().replace(Regex("\\s+"), "")
+        val key = settings.multiKey.trim().replace(Regex("\\s+"), "")
+        if (base.isEmpty()) return null
+        val lower = base.lowercase()
+        val normalized = when {
+            lower.startsWith("rtmps://") -> "rtmps://" + base.substring(8)
+            lower.startsWith("rtmp://") -> "rtmp://" + base.substring(7)
+            else -> return null
+        }
+        return when {
+            key.isEmpty() -> normalized.trimEnd('/')
+            normalized.trimEnd('/').endsWith("/$key") -> normalized
+            else -> normalized.trimEnd('/') + "/" + key
+        }
+    }
+
     fun startStreamNow() {
         if (rtmpCamera.isStreaming) return
         if (!hasPermissions) return
@@ -494,7 +555,19 @@ fun LiveScreen(
         }
         if (preparedKey != configKey() && !prepareStream()) return
         try {
-            rtmpCamera.startStream(url)
+            val multi = rtmpCamera as? MultiCamera2
+            if (multi != null) {
+                val url2 = buildSecondUrl()
+                if (url2 == null) {
+                    status = "Second RTMP URL required for multistream"
+                    return
+                }
+                multi.startStream(MultiType.RTMP, 0, url)
+                multi.startStream(MultiType.RTMP, 1, url2)
+                multiStatus = "2: connecting…"
+            } else {
+                rtmpCamera.startStream(url)
+            }
             status = "Connecting…"
             beep()
             vibrateNow()
@@ -615,7 +688,8 @@ fun LiveScreen(
             while (true) {
                 delay(1000)
                 runCatching {
-                    val client = rtmpCamera.getStreamClient()
+                    val client = (rtmpCamera as? MultiCamera2)?.getStreamClient(MultiType.RTMP, 0)
+                        ?: rtmpCamera.getStreamClient()
                     bytesSent = client.getBytesSend()
                     droppedFrames = client.getDroppedVideoFrames()
                     congested = client.hasCongestion()
@@ -675,7 +749,7 @@ fun LiveScreen(
 
     LaunchedEffect(batteryPct, isStreaming) {
         if (isStreaming && settings.lowBatteryStop > 0 && batteryPct in 1 until settings.lowBatteryStop) {
-            runCatching { rtmpCamera.stopStream() }
+            stopAllStreams()
             addHistory()
             isStreaming = false
             status = "Auto-stopped: battery ${batteryPct}%"
@@ -684,7 +758,7 @@ fun LiveScreen(
 
     LaunchedEffect(elapsed) {
         if (settings.autoStopMinutes > 0 && isStreaming && elapsed >= settings.autoStopMinutes * 60) {
-            runCatching { rtmpCamera.stopStream() }
+            stopAllStreams()
             addHistory()
             isStreaming = false
             status = "Auto-stopped after ${settings.autoStopMinutes} min"
@@ -705,7 +779,7 @@ fun LiveScreen(
         delay(settings.reconnectDelaySec * 1000L)
         val url = buildStreamUrl() ?: return@LaunchedEffect
         try {
-            if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
+            if (rtmpCamera.isStreaming) stopAllStreams()
             status = "Reconnecting (${retries}/3)…"
             rtmpCamera.startStream(url)
         } catch (e: Exception) {
@@ -731,7 +805,7 @@ fun LiveScreen(
             runCatching { toneGenerator?.release() }
             view.keepScreenOn = false
             runCatching { if (rtmpCamera.isRecording) rtmpCamera.stopRecord() }
-            runCatching { if (rtmpCamera.isStreaming) rtmpCamera.stopStream() }
+            runCatching { if (rtmpCamera.isStreaming) stopAllStreams() }
             runCatching { if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview() }
         }
     }
@@ -931,6 +1005,9 @@ fun LiveScreen(
                     fontSize = 11.sp
                 )
             }
+            if (multiStatus.isNotEmpty()) {
+                Text(text = multiStatus, color = PrismMuted, fontSize = 11.sp)
+            }
             if (isStreaming && netLabel == "Mobile") {
                 Text(
                     text = "Mobile data — streaming uses your data plan",
@@ -990,7 +1067,7 @@ fun LiveScreen(
                             if (screenMode) {
                                 stopScreenCast()
                             } else if (rtmpCamera.isStreaming) {
-                                runCatching { rtmpCamera.stopStream() }
+                                runCatching { stopAllStreams() }
                                     .onFailure { status = "Stop error: ${it.message}" }
                                 beep()
                                 vibrateNow()
@@ -1120,6 +1197,31 @@ private fun StreamSettingsSheet(
     ) {
         Text("Stream settings", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
         Spacer(Modifier.height(16.dp))
+
+        ToggleRow(
+            title = "Multistream (2 RTMP destinations)",
+            subtitle = "Send the same stream to a second RTMP URL at the same time (camera mode)",
+            checked = settings.multiEnabled,
+            onChange = { onSettingsChange(settings.copy(multiEnabled = it)) }
+        )
+        if (settings.multiEnabled) {
+            OutlinedTextField(
+                value = settings.multiUrl,
+                onValueChange = { onSettingsChange(settings.copy(multiUrl = it)) },
+                label = { Text("Second RTMP URL") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = settings.multiKey,
+                onValueChange = { onSettingsChange(settings.copy(multiKey = it)) },
+                label = { Text("Second stream key") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+        }
 
         Text("Protocol (camera mode)", color = PrismMuted, fontSize = 12.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

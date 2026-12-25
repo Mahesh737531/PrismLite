@@ -45,7 +45,10 @@ data class StreamSettings(
     val maxRecordings: Int = 0,
     val exposure: Int = 0,
     val lowBatteryStop: Int = 0,
-    val showTimer: Boolean = false
+    val showTimer: Boolean = false,
+    val multiEnabled: Boolean = false,
+    val multiUrl: String = "",
+    val multiKey: String = ""
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
