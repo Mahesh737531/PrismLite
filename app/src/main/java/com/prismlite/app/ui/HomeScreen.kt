@@ -39,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prismlite.app.model.ProfileStore
 import com.prismlite.app.model.StreamHistory
+import com.prismlite.app.model.StreamProfile
 import com.prismlite.app.ui.theme.PrismCyan
 import com.prismlite.app.ui.theme.PrismMuted
 import com.prismlite.app.ui.theme.PrismPink
@@ -48,9 +50,10 @@ import com.prismlite.app.ui.theme.PrismSurfaceVariant
 import com.prismlite.app.ui.theme.PrismViolet
 
 @Composable
-fun HomeScreen(onOpen: (Screen) -> Unit) {
+fun HomeScreen(onOpen: (Screen) -> Unit, onProfile: (StreamProfile) -> Unit = {}) {
     val context = LocalContext.current
     val lastStream = remember { StreamHistory.list(context).firstOrNull() }
+    val profiles = remember { ProfileStore.list(context) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -118,8 +121,28 @@ fun HomeScreen(onOpen: (Screen) -> Unit) {
                 text = "Last stream: $lastStream",
                 color = PrismMuted,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(bottom = 10.dp)
+                modifier = Modifier.padding(bottom = 6.dp)
             )
+        }
+
+        if (profiles.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 10.dp)
+            ) {
+                profiles.take(3).forEach { profile ->
+                    Text(
+                        text = profile.name,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(PrismSurfaceVariant)
+                            .clickable { onProfile(profile) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
         }
 
         Row(

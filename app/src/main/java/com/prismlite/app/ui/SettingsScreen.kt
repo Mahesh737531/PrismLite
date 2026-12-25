@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.prismlite.app.model.StreamHistory
+import com.prismlite.app.model.StreamSettings
 import com.prismlite.app.ui.theme.PrismMuted
 import com.prismlite.app.ui.theme.PrismPink
 import com.prismlite.app.ui.theme.PrismSurface
@@ -43,7 +44,7 @@ import com.prismlite.app.ui.theme.PrismSurfaceVariant
 import java.io.File
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
+fun SettingsScreen(settings: StreamSettings, onBack: () -> Unit, onReset: () -> Unit) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var history by remember { mutableStateOf(StreamHistory.list(context)) }
@@ -76,7 +77,7 @@ fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
         ) {
             Text("PrismLite", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Spacer(Modifier.height(4.dp))
-            Text("Version 1.13.0 (build 20)", color = PrismMuted, fontSize = 12.sp)
+            Text("Version 1.14.0 (build 21)", color = PrismMuted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Text(
                 "UI study inspired by PRISM Live Studio. Not affiliated with NAVER Corp.",
@@ -180,6 +181,30 @@ fun SettingsScreen(onBack: () -> Unit, onReset: () -> Unit) {
         }
 
         Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = "Copy settings",
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .border(1.dp, PrismSurfaceVariant, RoundedCornerShape(12.dp))
+                .clickable {
+                    clipboard.setText(
+                        AnnotatedString(
+                            "resolution=${settings.resolution} fps=${settings.fps} " +
+                                "bitrate=${settings.bitrateKbps}kbps codec=${settings.codec} " +
+                                "protocol=${settings.protocol} filter=${settings.filter} " +
+                                "zoom=${settings.zoom} rotation=${settings.rotation} " +
+                                "audio=${settings.screenAudio} muteAudio=${settings.muteAudio} " +
+                                "autoReconnect=${settings.autoReconnect} countdown=${settings.countdown}"
+                        )
+                    )
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        )
+        Spacer(Modifier.height(10.dp))
 
         Text(
             text = "Reset all settings",

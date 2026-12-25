@@ -50,7 +50,9 @@ object SettingsStore {
             filterLevel = p.getFloat("filterLevel", 1f),
             protocol = p.getString("protocol", "RTMP") ?: "RTMP",
             maxRecordings = p.getInt("maxRecordings", 0),
-            exposure = p.getInt("exposure", 0)
+            exposure = p.getInt("exposure", 0),
+            lowBatteryStop = p.getInt("lowBatteryStop", 0),
+            showTimer = p.getBoolean("showTimer", false)
         )
     }
 
@@ -99,6 +101,8 @@ object SettingsStore {
             .putString("protocol", s.protocol)
             .putInt("maxRecordings", s.maxRecordings)
             .putInt("exposure", s.exposure)
+            .putInt("lowBatteryStop", s.lowBatteryStop)
+            .putBoolean("showTimer", s.showTimer)
             .apply()
     }
 }

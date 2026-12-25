@@ -37,7 +37,13 @@ fun PrismApp(initialScreen: String? = null) {
 
     Surface(color = MaterialTheme.colorScheme.background) {
         when (screen) {
-            Screen.HOME -> HomeScreen(onOpen = { screen = it })
+            Screen.HOME -> HomeScreen(
+                onOpen = { screen = it },
+                onProfile = { profile ->
+                    updateSettings(settings.copy(rtmpUrl = profile.url, streamKey = profile.key))
+                    screen = Screen.LIVE
+                }
+            )
             Screen.LIVE -> LiveScreen(
                 settings = settings,
                 onSettingsChange = updateSettings,
@@ -53,6 +59,7 @@ fun PrismApp(initialScreen: String? = null) {
                 onBack = { screen = Screen.HOME }
             )
             Screen.SETTINGS -> SettingsScreen(
+                settings = settings,
                 onBack = { screen = Screen.HOME },
                 onReset = {
                     updateSettings(StreamSettings())

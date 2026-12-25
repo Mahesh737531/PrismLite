@@ -43,7 +43,9 @@ data class StreamSettings(
     val filterLevel: Float = 1f,
     val protocol: String = "RTMP",
     val maxRecordings: Int = 0,
-    val exposure: Int = 0
+    val exposure: Int = 0,
+    val lowBatteryStop: Int = 0,
+    val showTimer: Boolean = false
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
@@ -63,3 +65,4 @@ val ROTATION_OPTIONS = listOf(90, 0)
 val RECONNECT_DELAY_OPTIONS = listOf(2, 5, 10)
 val PROTOCOL_OPTIONS = listOf("RTMP", "RTSP", "SRT")
 val MAX_RECORDINGS_OPTIONS = listOf(0, 5, 10, 20)
+val LOW_BATTERY_OPTIONS = listOf(0, 15, 20, 30)

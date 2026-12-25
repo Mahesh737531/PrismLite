@@ -106,6 +106,7 @@ import com.prismlite.app.ScreenCastService
 import com.prismlite.app.model.AUTO_STOP_OPTIONS
 import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
 import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
+import com.prismlite.app.model.LOW_BATTERY_OPTIONS
 import com.prismlite.app.model.MAX_RECORDINGS_OPTIONS
 import com.prismlite.app.model.OVERLAY_SIZE_OPTIONS
 import com.prismlite.app.model.PROTOCOL_OPTIONS
@@ -657,6 +658,15 @@ fun LiveScreen(
         }
     }
 
+    LaunchedEffect(batteryPct, isStreaming) {
+        if (isStreaming && settings.lowBatteryStop > 0 && batteryPct in 1 until settings.lowBatteryStop) {
+            runCatching { rtmpCamera.stopStream() }
+            addHistory()
+            isStreaming = false
+            status = "Auto-stopped: battery ${batteryPct}%"
+        }
+    }
+
     LaunchedEffect(elapsed) {
         if (settings.autoStopMinutes > 0 && isStreaming && elapsed >= settings.autoStopMinutes * 60) {
             runCatching { rtmpCamera.stopStream() }
@@ -765,6 +775,19 @@ fun LiveScreen(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = settings.overlaySize.sp,
                 modifier = Modifier.align(overlayAlign).then(overlayPadding)
+            )
+        }
+
+        if (settings.showTimer && isStreaming) {
+            Text(
+                text = "● LIVE ${formatElapsed(elapsed)}",
+                color = PrismPink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .statusBarsPadding()
+                    .padding(start = 16.dp, top = 56.dp)
             )
         }
 
@@ -886,6 +909,13 @@ fun LiveScreen(
                 color = if (isStreaming) PrismPink else PrismMuted,
                 fontSize = 12.sp
             )
+            if (isStreaming && settings.lowBatteryStop > 0 && batteryPct in 1 until settings.lowBatteryStop) {
+                Text(
+                    text = "Low battery (${batteryPct}%) — stream will stop",
+                    color = Color(0xFFFFC107),
+                    fontSize = 11.sp
+                )
+            }
             if (isStreaming && netLabel == "Mobile") {
                 Text(
                     text = "Mobile data — streaming uses your data plan",
@@ -1424,6 +1454,25 @@ private fun StreamSettingsSheet(
             checked = settings.showStats,
             onChange = { onSettingsChange(settings.copy(showStats = it)) }
         )
+        ToggleRow(
+            title = "Show timer on screen",
+            subtitle = "Show a LIVE timer at the top left while streaming",
+            checked = settings.showTimer,
+            onChange = { onSettingsChange(settings.copy(showTimer = it)) }
+        )
+
+        Text("Auto stop on low battery", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LOW_BATTERY_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.lowBatteryStop == option,
+                    onClick = { onSettingsChange(settings.copy(lowBatteryStop = option)) },
+                    label = { Text(if (option == 0) "Off" else "$option%") }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
         ToggleRow(
             title = "Show clock",
             subtitle = "Show the current time on the live screen",
