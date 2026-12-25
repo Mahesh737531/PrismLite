@@ -95,7 +95,10 @@ import com.prismlite.app.model.AUTO_STOP_OPTIONS
 import com.prismlite.app.model.OVERLAY_COLOR_OPTIONS
 import com.prismlite.app.model.OVERLAY_POSITION_OPTIONS
 import com.prismlite.app.model.OVERLAY_SIZE_OPTIONS
+import com.prismlite.app.model.ProfileStore
+import com.prismlite.app.model.RECONNECT_DELAY_OPTIONS
 import com.prismlite.app.model.ROTATION_OPTIONS
+import com.prismlite.app.model.StreamProfile
 import com.prismlite.app.model.SCREEN_AUDIO_OPTIONS
 import com.prismlite.app.model.CODEC_OPTIONS
 import com.prismlite.app.model.COUNTDOWN_OPTIONS
@@ -156,6 +159,9 @@ fun LiveScreen(
     var congested by remember { mutableStateOf(false) }
     var recordFile by remember { mutableStateOf<File?>(null) }
     var screenMode by remember { mutableStateOf(false) }
+    var clock by remember { mutableStateOf("") }
+    var fpsActual by remember { mutableStateOf(0L) }
+    var lastFrames by remember { mutableStateOf(0L) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -514,11 +520,27 @@ fun LiveScreen(
                     bytesSent = client.getBytesSend()
                     droppedFrames = client.getDroppedVideoFrames()
                     congested = client.hasCongestion()
+                    val frames = client.getSentVideoFrames()
+                    fpsActual = (frames - lastFrames).coerceAtLeast(0L)
+                    lastFrames = frames
                 }
             }
         } else {
             bytesSent = 0L
             droppedFrames = 0L
+            fpsActual = 0L
+            lastFrames = 0L
+        }
+    }
+
+    LaunchedEffect(settings.showClock) {
+        if (settings.showClock) {
+            while (true) {
+                clock = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                delay(1000)
+            }
+        } else {
+            clock = ""
         }
     }
 
@@ -541,7 +563,7 @@ fun LiveScreen(
 
     LaunchedEffect(reconnectTick) {
         if (reconnectTick == 0) return@LaunchedEffect
-        delay(3000)
+        delay(settings.reconnectDelaySec * 1000L)
         val url = buildStreamUrl() ?: return@LaunchedEffect
         try {
             if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
@@ -628,6 +650,19 @@ fun LiveScreen(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = settings.overlaySize.sp,
                 modifier = Modifier.align(overlayAlign).then(overlayPadding)
+            )
+        }
+
+        if (settings.showClock && clock.isNotBlank()) {
+            Text(
+                text = clock,
+                color = Color.White,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(end = 16.dp, top = 56.dp)
             )
         }
 
@@ -723,7 +758,7 @@ fun LiveScreen(
             )
             if (isStreaming) {
                 Text(
-                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · dropped $droppedFrames frames" + if (congested) " · network congested" else "",
+                    text = "sent ${"%.2f".format(bytesSent / 1024.0 / 1024.0)} MB · $fpsActual fps · dropped $droppedFrames" + if (congested) " · congested" else "",
                     color = PrismMuted,
                     fontSize = 11.sp
                 )
@@ -884,6 +919,8 @@ private fun StreamSettingsSheet(
 ) {
     var showKey by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    var profiles by remember { mutableStateOf(ProfileStore.list(context)) }
 
     Column(
         modifier = Modifier
@@ -949,6 +986,53 @@ private fun StreamSettingsSheet(
                     }
                     .padding(start = 8.dp)
             )
+        }
+        Spacer(Modifier.height(6.dp))
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Save profile",
+                color = PrismPink,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .clickable {
+                        val host = android.net.Uri.parse(settings.rtmpUrl.trim())
+                            .host?.substringBefore('.') ?: "profile"
+                        ProfileStore.add(
+                            context,
+                            StreamProfile(host, settings.rtmpUrl.trim(), settings.streamKey.trim())
+                        )
+                        profiles = ProfileStore.list(context)
+                    }
+                    .padding(end = 12.dp)
+            )
+            profiles.take(4).forEach { profile ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = profile.name,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .clickable {
+                                onSettingsChange(
+                                    settings.copy(rtmpUrl = profile.url, streamKey = profile.key)
+                                )
+                            }
+                            .padding(end = 4.dp)
+                    )
+                    Text(
+                        text = "x",
+                        color = PrismPink,
+                        fontSize = 11.sp,
+                        modifier = Modifier
+                            .clickable {
+                                ProfileStore.remove(context, profile)
+                                profiles = ProfileStore.list(context)
+                            }
+                            .padding(end = 8.dp)
+                    )
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
 
@@ -1130,6 +1214,25 @@ private fun StreamSettingsSheet(
                     label = { Text("Height") },
                     singleLine = true,
                     modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        ToggleRow(
+            title = "Show clock",
+            subtitle = "Show the current time on the live screen",
+            checked = settings.showClock,
+            onChange = { onSettingsChange(settings.copy(showClock = it)) }
+        )
+
+        Text("Reconnect delay", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RECONNECT_DELAY_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.reconnectDelaySec == option,
+                    onClick = { onSettingsChange(settings.copy(reconnectDelaySec = option)) },
+                    label = { Text("${option}s") }
                 )
             }
         }

@@ -33,7 +33,9 @@ data class StreamSettings(
     val customWidth: Int = 1280,
     val customHeight: Int = 720,
     val rotation: Int = 90,
-    val stopRecordOnStop: Boolean = true
+    val stopRecordOnStop: Boolean = true,
+    val showClock: Boolean = false,
+    val reconnectDelaySec: Int = 3
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
@@ -47,3 +49,4 @@ val OVERLAY_COLOR_OPTIONS = listOf("white", "black", "yellow")
 val COUNTDOWN_OPTIONS = listOf(3, 5, 10)
 val SCREEN_AUDIO_OPTIONS = listOf("mic", "internal", "mix")
 val ROTATION_OPTIONS = listOf(90, 0)
+val RECONNECT_DELAY_OPTIONS = listOf(2, 5, 10)

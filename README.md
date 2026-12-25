@@ -4,7 +4,7 @@ Kotlin + Jetpack Compose (Material 3) app. Dark theme, PRISM-style home screen w
 LIVE / VIDEO / PHOTO / CONNECT / My Studio, a Live screen with a real CameraX preview,
 stream settings bottom sheet (RTMP URL, stream key, resolution, fps, bitrate, overlay text).
 
-## What works in this build (v1.7.0)
+## What works in this build (v1.8.0)
 
 - Home screen (LIVE, VIDEO, PHOTO, CONNECT, My Studio, Settings)
 - LIVE screen: live camera preview + **real RTMP streaming** via RootEncoder (RtmpCamera2)
@@ -32,6 +32,8 @@ stream settings bottom sheet (RTMP URL, stream key, resolution, fps, bitrate, ov
 - Screen cast audio: mic / internal (device audio) / mix, rotation portrait/landscape
 - Mute microphone toggle, custom resolution (width x height), pinch to zoom
 - Stop recording automatically when the stream stops
+- Saved RTMP profiles (save / load / delete), share recording, delete all recordings
+- Overlay clock, reconnect delay (2/5/10 s), live fps in the stats line
 
 ## What is NOT wired yet
 

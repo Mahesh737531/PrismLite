@@ -40,7 +40,9 @@ object SettingsStore {
             customWidth = p.getInt("customWidth", 1280),
             customHeight = p.getInt("customHeight", 720),
             rotation = p.getInt("rotation", 90),
-            stopRecordOnStop = p.getBoolean("stopRecordOnStop", true)
+            stopRecordOnStop = p.getBoolean("stopRecordOnStop", true),
+            showClock = p.getBoolean("showClock", false),
+            reconnectDelaySec = p.getInt("reconnectDelaySec", 3)
         )
     }
 
@@ -79,6 +81,8 @@ object SettingsStore {
             .putInt("customHeight", s.customHeight)
             .putInt("rotation", s.rotation)
             .putBoolean("stopRecordOnStop", s.stopRecordOnStop)
+            .putBoolean("showClock", s.showClock)
+            .putInt("reconnectDelaySec", s.reconnectDelaySec)
             .apply()
     }
 }

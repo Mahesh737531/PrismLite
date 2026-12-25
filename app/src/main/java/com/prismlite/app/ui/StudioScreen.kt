@@ -1,5 +1,7 @@
 package com.prismlite.app.ui
 
+import android.content.Intent
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,7 +123,28 @@ fun StudioScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("Recordings (${recordings.size})", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Recordings (${recordings.size}) · ${recordings.sumOf { it.length() } / 1024 / 1024} MB",
+                    color = Color.White,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                if (recordings.isNotEmpty()) {
+                    Text(
+                        "Delete all",
+                        color = Color(0xFFFF2E63),
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable {
+                                recordings.forEach { runCatching { it.delete() } }
+                                recordings = listRecordings()
+                            }
+                            .padding(start = 8.dp)
+                    )
+                }
+            }
             if (recordings.isEmpty()) {
                 Text("No recordings yet — use the record button on the LIVE screen.", color = PrismMuted, fontSize = 12.sp)
             } else {
@@ -131,6 +155,28 @@ fun StudioScreen(
                             color = PrismMuted,
                             fontSize = 12.sp,
                             modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "Share",
+                            color = Color(0xFF00D1FF),
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .clickable {
+                                    runCatching {
+                                        val uri = FileProvider.getUriForFile(
+                                            context,
+                                            context.packageName + ".fileprovider",
+                                            file
+                                        )
+                                        val intent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "video/mp4"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Share recording"))
+                                    }
+                                }
+                                .padding(start = 8.dp)
                         )
                         Text(
                             text = "Delete",
