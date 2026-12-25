@@ -139,7 +139,8 @@ fun LiveScreen(
             override fun onConnectionFailed(reason: String) {
                 isStreaming = false
                 status = "Failed: $reason"
-                if (settings.autoReconnect && retries < 3) {
+                val badUrl = reason.contains("malformed", ignoreCase = true)
+                if (!badUrl && settings.autoReconnect && retries < 3) {
                     retries += 1
                     reconnectTick += 1
                 }
@@ -192,21 +193,43 @@ fun LiveScreen(
         return true
     }
 
+    fun buildStreamUrl(): String? {
+        val base = settings.rtmpUrl.trim().replace(Regex("\\s+"), "")
+        val key = settings.streamKey.trim().replace(Regex("\\s+"), "")
+        if (base.isEmpty()) return null
+        val lower = base.lowercase()
+        val normalized = when {
+            lower.startsWith("rtmps://") -> "rtmps://" + base.substring(8)
+            lower.startsWith("rtmp://") -> "rtmp://" + base.substring(7)
+            else -> return null
+        }
+        return when {
+            key.isEmpty() -> normalized.trimEnd('/')
+            normalized.trimEnd('/').endsWith("/$key") -> normalized
+            else -> normalized.trimEnd('/') + "/" + key
+        }
+    }
+
     fun startStreamNow() {
         if (rtmpCamera.isStreaming) return
-        if (settings.streamKey.isBlank()) {
-            status = "Stream key required"
-            return
-        }
-        if (!settings.rtmpUrl.startsWith("rtmp")) {
+        if (!hasPermissions) return
+        val url = buildStreamUrl()
+        if (url == null) {
             status = "RTMP URL must start with rtmp:// or rtmps://"
             return
         }
-        if (!hasPermissions) return
+        val uri = android.net.Uri.parse(url)
+        if (uri.host.isNullOrEmpty() || uri.pathSegments.size < 2) {
+            status = "Bad URL: $url"
+            return
+        }
         if (preparedKey != configKey() && !prepareStream()) return
-        val url = settings.rtmpUrl.trimEnd('/') + "/" + settings.streamKey.trimStart('/')
-        rtmpCamera.startStream(url)
-        status = "Connecting…"
+        try {
+            rtmpCamera.startStream(url)
+            status = "Connecting…"
+        } catch (e: Exception) {
+            status = "Start failed: ${e.message}"
+        }
     }
 
     LaunchedEffect(hasPermissions) {
@@ -240,20 +263,22 @@ fun LiveScreen(
     LaunchedEffect(reconnectTick) {
         if (reconnectTick == 0) return@LaunchedEffect
         delay(3000)
-        if (settings.streamKey.isNotBlank()) {
+        val url = buildStreamUrl() ?: return@LaunchedEffect
+        try {
             if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
-            val url = settings.rtmpUrl.trimEnd('/') + "/" + settings.streamKey.trimStart('/')
             status = "Reconnecting (${retries}/3)…"
             rtmpCamera.startStream(url)
+        } catch (e: Exception) {
+            status = "Reconnect failed: ${e.message}"
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
             view.keepScreenOn = false
-            if (rtmpCamera.isRecording) rtmpCamera.stopRecord()
-            if (rtmpCamera.isStreaming) rtmpCamera.stopStream()
-            if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview()
+            runCatching { if (rtmpCamera.isRecording) rtmpCamera.stopRecord() }
+            runCatching { if (rtmpCamera.isStreaming) rtmpCamera.stopStream() }
+            runCatching { if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview() }
         }
     }
 
@@ -389,7 +414,8 @@ fun LiveScreen(
                         .background(Brush.linearGradient(listOf(PrismPink, PrismViolet)))
                         .clickable {
                             if (rtmpCamera.isStreaming) {
-                                rtmpCamera.stopStream()
+                                runCatching { rtmpCamera.stopStream() }
+                                    .onFailure { status = "Stop error: ${it.message}" }
                                 isStreaming = false
                                 countdown = 0
                                 preparedKey = null
@@ -529,6 +555,11 @@ private fun StreamSettingsSheet(
             label = { Text("Stream key") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = "Endpoint: ${settings.rtmpUrl.trim().trimEnd('/')}/${settings.streamKey.trim()}",
+            color = PrismMuted,
+            fontSize = 11.sp
         )
         Spacer(Modifier.height(10.dp))
 
