@@ -55,6 +55,9 @@ stream settings bottom sheet (RTMP URL, stream key, resolution, fps, bitrate, ov
   (auto / portrait / landscape) so a landscape game fills the whole stream
 - Screen cast restarts the capture automatically when the phone rotates
   (DisplayManager listener, portrait <-> landscape)
+- Screen cast keeps running when you leave the LIVE screen or open the app
+  (state is kept in ScreenCastService; stats visible again on return)
+- Floating control pill (SYSTEM_ALERT_WINDOW): tap = open PrismLite, long press = stop casting
 
 ## What is NOT wired yet
 

@@ -160,9 +160,9 @@ fun LiveScreen(
     val context = LocalContext.current
     val view = LocalView.current
 
-    var isStreaming by remember { mutableStateOf(false) }
+    var isStreaming by remember { mutableStateOf(ScreenCastService.lastStreaming) }
     var isRecording by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Idle") }
+    var status by remember { mutableStateOf(ScreenCastService.lastStatus.ifEmpty { "Idle" }) }
     var facing by remember { mutableStateOf(CameraHelper.Facing.BACK) }
     var showSheet by remember { mutableStateOf(false) }
     var hasPermissions by remember { mutableStateOf(false) }
@@ -177,7 +177,7 @@ fun LiveScreen(
     var droppedFrames by remember { mutableStateOf(0L) }
     var congested by remember { mutableStateOf(false) }
     var recordFile by remember { mutableStateOf<File?>(null) }
-    var screenMode by remember { mutableStateOf(false) }
+    var screenMode by remember { mutableStateOf(ScreenCastService.isCasting) }
     var clock by remember { mutableStateOf("") }
     var fpsActual by remember { mutableStateOf(0L) }
     var lastFrames by remember { mutableStateOf(0L) }
@@ -633,6 +633,20 @@ fun LiveScreen(
 
     fun requestScreenCast() {
         if (!hasPermissions) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !android.provider.Settings.canDrawOverlays(context)
+        ) {
+            status = "Grant 'Display over other apps' for the floating control"
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:" + context.packageName)
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+            return
+        }
         val url = buildStreamUrl()
         if (url == null) {
             status = "URL must start with rtmp://, rtsp:// or srt://"
@@ -816,13 +830,6 @@ fun LiveScreen(
         }
         onDispose {
             ScreenCastService.listener = null
-            if (screenMode) {
-                runCatching {
-                    context.startService(Intent(context, ScreenCastService::class.java).apply {
-                        action = ScreenCastService.ACTION_STOP
-                    })
-                }
-            }
             runCatching { if (lanternOn) rtmpCamera.disableLantern() }
             runCatching { toneGenerator?.release() }
             view.keepScreenOn = false

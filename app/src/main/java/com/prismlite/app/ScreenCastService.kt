@@ -46,6 +46,9 @@ class ScreenCastService : Service(), ConnectChecker {
         const val EXTRA_RESOLUTION = "resolution"
 
         var listener: ((String, Boolean) -> Unit)? = null
+        var isCasting: Boolean = false
+        var lastStatus: String = ""
+        var lastStreaming: Boolean = false
     }
 
     private var genericStream: GenericStream? = null
@@ -56,6 +59,7 @@ class ScreenCastService : Service(), ConnectChecker {
     private var resolutionName: String = "1080p"
     private var isLandscape: Boolean? = null
     private var displayListener: DisplayManager.DisplayListener? = null
+    private var overlayView: android.view.View? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -155,6 +159,8 @@ class ScreenCastService : Service(), ConnectChecker {
                 return
             }
             mediaProjection = projection
+            isCasting = true
+            addOverlay()
             currentUrl = url
             bitrateBps = bitrate
             fpsValue = fps
@@ -207,6 +213,60 @@ class ScreenCastService : Service(), ConnectChecker {
             notifyStatus("Screen cast failed: ${e.message}", false)
             stopSelf()
         }
+    }
+
+    private fun addOverlay() {
+        if (overlayView != null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !android.provider.Settings.canDrawOverlays(this)) return
+        runCatching {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+            val tv = android.widget.TextView(this)
+            tv.text = "● PRISM"
+            tv.setTextColor(android.graphics.Color.WHITE)
+            tv.textSize = 13f
+            tv.setPadding(30, 16, 30, 16)
+            tv.setBackgroundColor(android.graphics.Color.parseColor("#CCFF2E63"))
+            tv.setOnClickListener {
+                runCatching {
+                    startActivity(
+                        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+            }
+            tv.setOnLongClickListener {
+                stopCast()
+                stopSelf()
+                true
+            }
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else
+                @Suppress("DEPRECATION") android.view.WindowManager.LayoutParams.TYPE_PHONE
+            val params = android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                type,
+                android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                android.graphics.PixelFormat.TRANSLUCENT
+            )
+            params.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            params.x = 24
+            params.y = 140
+            wm.addView(tv, params)
+            overlayView = tv
+        }
+    }
+
+    private fun updateOverlay(text: String) {
+        (overlayView as? android.widget.TextView)?.text = "● $text"
+    }
+
+    private fun removeOverlay() {
+        runCatching {
+            val wm = getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+            overlayView?.let { wm.removeView(it) }
+        }
+        overlayView = null
     }
 
     private fun displayMetricsReal(): DisplayMetrics {
@@ -272,6 +332,8 @@ class ScreenCastService : Service(), ConnectChecker {
     }
 
     private fun stopCast() {
+        isCasting = false
+        removeOverlay()
         displayListener?.let { listener ->
             runCatching {
                 (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(listener)
@@ -294,6 +356,9 @@ class ScreenCastService : Service(), ConnectChecker {
     }
 
     private fun notifyStatus(text: String, streaming: Boolean) {
+        lastStatus = text
+        lastStreaming = streaming
+        updateOverlay(text)
         listener?.invoke(text, streaming)
         runCatching {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
