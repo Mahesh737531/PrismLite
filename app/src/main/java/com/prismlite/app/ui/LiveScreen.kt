@@ -620,6 +620,7 @@ fun LiveScreen(
                     putExtra(ScreenCastService.EXTRA_CODEC, settings.codec)
                     putExtra(ScreenCastService.EXTRA_SCREEN_AUDIO, settings.screenAudio)
                     putExtra(ScreenCastService.EXTRA_ROTATION, screenRotation)
+                    putExtra(ScreenCastService.EXTRA_RESOLUTION, settings.resolution)
                 }
                 ContextCompat.startForegroundService(context, intent)
                 screenMode = true

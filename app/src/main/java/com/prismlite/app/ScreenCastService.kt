@@ -9,7 +9,11 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.DisplayMetrics
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.pedro.common.AudioCodec
@@ -39,12 +43,19 @@ class ScreenCastService : Service(), ConnectChecker {
         const val EXTRA_CODEC = "codec"
         const val EXTRA_SCREEN_AUDIO = "screenAudio"
         const val EXTRA_ROTATION = "rotation"
+        const val EXTRA_RESOLUTION = "resolution"
 
         var listener: ((String, Boolean) -> Unit)? = null
     }
 
     private var genericStream: GenericStream? = null
     private var mediaProjection: MediaProjection? = null
+    private var currentUrl: String = ""
+    private var bitrateBps: Int = 4000000
+    private var fpsValue: Int = 30
+    private var resolutionName: String = "1080p"
+    private var isLandscape: Boolean? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,7 +86,8 @@ class ScreenCastService : Service(), ConnectChecker {
                     bitrate = intent.getIntExtra(EXTRA_BITRATE, 4000000),
                     codec = intent.getStringExtra(EXTRA_CODEC) ?: "H264",
                     screenAudio = intent.getStringExtra(EXTRA_SCREEN_AUDIO) ?: "mic",
-                    rotation = intent.getIntExtra(EXTRA_ROTATION, 0)
+                    rotation = intent.getIntExtra(EXTRA_ROTATION, 0),
+                    resolution = intent.getStringExtra(EXTRA_RESOLUTION) ?: "1080p"
                 )
             }
         }
@@ -126,7 +138,8 @@ class ScreenCastService : Service(), ConnectChecker {
         bitrate: Int,
         codec: String,
         screenAudio: String,
-        rotation: Int
+        rotation: Int,
+        resolution: String
     ) {
         try {
             if (data == null) {
@@ -142,6 +155,11 @@ class ScreenCastService : Service(), ConnectChecker {
                 return
             }
             mediaProjection = projection
+            currentUrl = url
+            bitrateBps = bitrate
+            fpsValue = fps
+            resolutionName = resolution
+            registerDisplayListener()
             val stream = GenericStream(applicationContext, this, NoVideoSource(), MicrophoneSource())
             genericStream = stream
             stream.setVideoCodec(if (codec == "H265") VideoCodec.H265 else VideoCodec.H264)
@@ -177,7 +195,63 @@ class ScreenCastService : Service(), ConnectChecker {
         }
     }
 
+    private fun registerDisplayListener() {
+        val dm = resources.displayMetrics
+        isLandscape = dm.widthPixels > dm.heightPixels
+        if (displayListener != null) return
+        val manager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+            override fun onDisplayRemoved(displayId: Int) {}
+            override fun onDisplayChanged(displayId: Int) {
+                val metrics = resources.displayMetrics
+                val landscapeNow = metrics.widthPixels > metrics.heightPixels
+                if (isLandscape != null && isLandscape != landscapeNow) {
+                    isLandscape = landscapeNow
+                    restartCapture(landscapeNow, metrics)
+                } else {
+                    isLandscape = landscapeNow
+                }
+            }
+        }
+        displayListener = listener
+        manager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
+    }
+
+    private fun restartCapture(landscape: Boolean, metrics: DisplayMetrics) {
+        val stream = genericStream ?: return
+        val url = currentUrl
+        if (url.isEmpty()) return
+        val shortSide = minOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+        val longSide = maxOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+        val targetShort = when (resolutionName) {
+            "720p" -> 720f
+            "1440p" -> 1440f
+            else -> 1080f
+        }
+        val scale = targetShort / shortSide
+        val width = ((longSide * scale).toInt() / 2) * 2
+        val height = ((shortSide * scale).toInt() / 2) * 2
+        val rotation = if (landscape) 0 else 90
+        runCatching {
+            if (stream.isStreaming) stream.stopStream()
+            stream.prepareVideo(
+                width = width, height = height, bitrate = bitrateBps, fps = fpsValue,
+                iFrameInterval = 2, rotation = rotation
+            )
+            stream.startStream(url)
+        }.onFailure { notifyStatus("Rotation restart failed: ${it.message}", false) }
+        notifyStatus("Reconnecting after rotation…", true)
+    }
+
     private fun stopCast() {
+        displayListener?.let { listener ->
+            runCatching {
+                (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(listener)
+            }
+        }
+        displayListener = null
+        isLandscape = null
         runCatching { genericStream?.let { if (it.isStreaming) it.stopStream() } }
         runCatching { genericStream?.release() }
         genericStream = null

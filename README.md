@@ -4,7 +4,7 @@ Kotlin + Jetpack Compose (Material 3) app. Dark theme, PRISM-style home screen w
 LIVE / VIDEO / PHOTO / CONNECT / My Studio, a Live screen with a real CameraX preview,
 stream settings bottom sheet (RTMP URL, stream key, resolution, fps, bitrate, overlay text).
 
-## What works in this build (v2.0.1)
+## What works in this build (v2.0.2)
 
 - Home screen (LIVE, VIDEO, PHOTO, CONNECT, My Studio, Settings)
 - LIVE screen: live camera preview + **real RTMP streaming** via RootEncoder (RtmpCamera2)
@@ -53,6 +53,8 @@ stream settings bottom sheet (RTMP URL, stream key, resolution, fps, bitrate, ov
   (RootEncoder MultiCamera2, per-destination status, both streams stop together)
 - Screen cast now uses the real display aspect ratio and an orientation setting
   (auto / portrait / landscape) so a landscape game fills the whole stream
+- Screen cast restarts the capture automatically when the phone rotates
+  (DisplayManager listener, portrait <-> landscape)
 
 ## What is NOT wired yet
 
