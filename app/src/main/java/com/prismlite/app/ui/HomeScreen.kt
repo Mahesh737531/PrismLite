@@ -14,59 +14,67 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.PhotoCamera
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Usb
-import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.prismlite.app.model.MODE_OPTIONS
 import com.prismlite.app.model.ProfileStore
 import com.prismlite.app.model.StreamHistory
 import com.prismlite.app.model.StreamProfile
-import com.prismlite.app.ui.theme.PrismCyan
+import com.prismlite.app.model.StreamSettings
+import com.prismlite.app.ui.theme.PrismAccent
+import com.prismlite.app.ui.theme.PrismBg
 import com.prismlite.app.ui.theme.PrismMuted
-import com.prismlite.app.ui.theme.PrismPink
+import com.prismlite.app.ui.theme.PrismSheet
 import com.prismlite.app.ui.theme.PrismSurface
 import com.prismlite.app.ui.theme.PrismSurfaceVariant
-import com.prismlite.app.ui.theme.PrismViolet
 
 @Composable
-fun HomeScreen(onOpen: (Screen) -> Unit, onProfile: (StreamProfile) -> Unit = {}) {
-    val context = LocalContext.current
-    val lastStream = remember { StreamHistory.list(context).firstOrNull() }
+fun HomeScreen(
+    settings: StreamSettings,
+    onSettingsChange: (StreamSettings) -> Unit,
+    onOpen: (Screen) -> Unit,
+    onProfile: (StreamProfile) -> Unit = {},
+    onGoLive: () -> Unit = {}
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val profiles = remember { ProfileStore.list(context) }
+    val lastStream = remember { StreamHistory.list(context).firstOrNull() }
+
+    var showGoLive by remember { mutableStateOf(false) }
+    var showQuality by remember { mutableStateOf(false) }
+    var showChannels by remember { mutableStateOf(false) }
+    var showPlatforms by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "PRISM LITE",
                 color = Color.White,
-                fontSize = 20.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
+                letterSpacing = 1.sp
             )
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { onOpen(Screen.SETTINGS) }) {
@@ -74,156 +82,179 @@ fun HomeScreen(onOpen: (Screen) -> Unit, onProfile: (StreamProfile) -> Unit = {}
             }
         }
 
-        Spacer(Modifier.weight(0.5f))
+        Spacer(Modifier.height(18.dp))
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            ModeButton(
-                label = "LIVE",
-                sub = "Go live now",
-                size = 168.dp,
-                gradient = listOf(PrismPink, PrismViolet),
-                icon = Icons.Outlined.Videocam,
-                onClick = { onOpen(Screen.LIVE) }
-            )
-
-            Spacer(Modifier.height(28.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(36.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ModeButton(
-                    label = "VIDEO",
-                    sub = "Record",
-                    size = 112.dp,
-                    gradient = listOf(PrismSurfaceVariant, PrismSurfaceVariant),
-                    icon = Icons.Outlined.Videocam,
-                    onClick = { onOpen(Screen.VIDEO) }
-                )
-                ModeButton(
-                    label = "PHOTO",
-                    sub = "Capture",
-                    size = 112.dp,
-                    gradient = listOf(PrismSurfaceVariant, PrismSurfaceVariant),
-                    icon = Icons.Outlined.PhotoCamera,
-                    onClick = { onOpen(Screen.PHOTO) }
-                )
-            }
-        }
-
-        Spacer(Modifier.weight(0.5f))
-
-        if (lastStream != null) {
-            Text(
-                text = "Last stream: $lastStream",
-                color = PrismMuted,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-        }
-
-        if (profiles.isNotEmpty()) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 10.dp)
-            ) {
-                profiles.take(3).forEach { profile ->
-                    Text(
-                        text = profile.name,
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(PrismSurfaceVariant)
-                            .clickable { onProfile(profile) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-
+        // Mode chip: Screen | Camera | VTuber (selected = white fill, black text)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(PrismSurface)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.Center
         ) {
-            BottomChip(
-                icon = Icons.Outlined.Usb,
-                label = "CONNECT",
-                modifier = Modifier.weight(1f),
-                onClick = { onOpen(Screen.CONNECT) }
-            )
-            BottomChip(
-                icon = Icons.Outlined.PhotoLibrary,
-                label = "My Studio",
-                modifier = Modifier.weight(1f),
-                onClick = { onOpen(Screen.STUDIO) }
-            )
+            MODE_OPTIONS.forEach { mode ->
+                val selected = settings.mode == mode
+                Text(
+                    text = mode.replaceFirstChar { it.uppercase() },
+                    color = if (selected) Color.Black else PrismMuted,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) Color.White else Color.Transparent)
+                        .clickable { onSettingsChange(settings.copy(mode = mode)) }
+                        .padding(vertical = 10.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
         }
-        Spacer(Modifier.height(8.dp))
-    }
-}
 
-@Composable
-private fun ModeButton(
-    label: String,
-    sub: String,
-    size: Dp,
-    gradient: List<Color>,
-    icon: ImageVector,
-    onClick: () -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(18.dp))
+
+        // Preview card
         Box(
             modifier = Modifier
-                .size(size)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(gradient))
-                .clickable(onClick = onClick),
+                .fillMaxWidth()
+                .height(220.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF0D182A))
+                .border(1.5.dp, PrismSurfaceVariant, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = Color.White,
-                    modifier = Modifier.size(size * 0.26f)
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = label,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (size > 140.dp) 18.sp else 14.sp,
-                    letterSpacing = 1.sp
-                )
-            }
+            Text(
+                text = when (settings.mode) {
+                    "screen" -> settings.aspectRatio
+                    "vtuber" -> "VTuber avatar"
+                    else -> "Camera preview"
+                },
+                color = PrismMuted,
+                fontSize = 15.sp
+            )
+            Text(
+                text = "${settings.resolution} · ${settings.fps} fps · ${settings.bitrateKbps} kbps",
+                color = PrismMuted,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(text = sub, color = PrismMuted, fontSize = 12.sp)
+
+        Spacer(Modifier.height(10.dp))
+
+        Text(
+            text = "Video aspect ratio: ${settings.aspectRatio} / Capture orientation: " +
+                if (settings.aspectRatio == "16:9") "Landscape" else "Portrait",
+            color = PrismMuted,
+            fontSize = 12.sp
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        // Ready button
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50))
+                .background(PrismAccent)
+                .clickable { showGoLive = true }
+                .padding(vertical = 16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Ready",
+                color = Color.Black,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+        }
+
+        if (lastStream != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(text = "Last stream: $lastStream", color = PrismMuted, fontSize = 11.sp)
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        // Bottom navigation: CONNECT · LIVE · VIDEO · PHOTO (text tabs, lime dot on active)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BottomTab("CONNECT", active = false) { onOpen(Screen.CONNECT) }
+            BottomTab("LIVE", active = true) { }
+            BottomTab("VIDEO", active = false) { onOpen(Screen.VIDEO) }
+            BottomTab("PHOTO", active = false) { onOpen(Screen.PHOTO) }
+        }
+    }
+
+    if (showGoLive) {
+        GoLiveSheet(
+            settings = settings,
+            profiles = profiles,
+            onDismiss = { showGoLive = false },
+            onQuality = { showQuality = true },
+            onChannels = { showChannels = true },
+            onGoLive = {
+                showGoLive = false
+                onGoLive()
+            }
+        )
+    }
+
+    if (showQuality) {
+        StreamQualitySheet(
+            settings = settings,
+            onSettingsChange = onSettingsChange,
+            onDismiss = { showQuality = false }
+        )
+    }
+
+    if (showChannels) {
+        MyChannelsScreen(
+            settings = settings,
+            onSettingsChange = onSettingsChange,
+            onDismiss = { showChannels = false },
+            onAddChannel = {
+                showChannels = false
+                showPlatforms = true
+            }
+        )
+    }
+
+    if (showPlatforms) {
+        PlatformPickerSheet(
+            onPick = { name, url ->
+                onSettingsChange(settings.copy(rtmpUrl = url, streamName = name))
+                showPlatforms = false
+            },
+            onDismiss = { showPlatforms = false }
+        )
     }
 }
 
 @Composable
-private fun BottomChip(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(PrismSurface)
-            .border(1.dp, PrismSurfaceVariant, RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(icon, contentDescription = label, tint = PrismCyan, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(text = label, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+private fun BottomTab(label: String, active: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            color = if (active) Color.White else PrismMuted,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 12.sp,
+            letterSpacing = 1.sp,
+            modifier = Modifier.clickable(onClick = onClick)
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(if (active) PrismAccent else Color.Transparent)
+        )
     }
 }

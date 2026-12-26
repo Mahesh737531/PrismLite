@@ -139,8 +139,10 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 private fun resolutionSize(resolution: String): Pair<Int, Int> = when (resolution) {
-    "720p" -> 1280 to 720
     "1440p" -> 2560 to 1440
+    "720p" -> 1280 to 720
+    "480p" -> 854 to 480
+    "360p" -> 640 to 360
     else -> 1920 to 1080
 }
 
@@ -177,7 +179,9 @@ fun LiveScreen(
     var droppedFrames by remember { mutableStateOf(0L) }
     var congested by remember { mutableStateOf(false) }
     var recordFile by remember { mutableStateOf<File?>(null) }
-    var screenMode by remember { mutableStateOf(ScreenCastService.isCasting) }
+    var screenMode by remember {
+        mutableStateOf(ScreenCastService.isCasting || settings.mode == "screen")
+    }
     var clock by remember { mutableStateOf("") }
     var fpsActual by remember { mutableStateOf(0L) }
     var lastFrames by remember { mutableStateOf(0L) }
@@ -476,7 +480,7 @@ fun LiveScreen(
         else resolutionSize(settings.resolution)
 
     fun configKey(): String =
-        "${settings.resolution}-${settings.customResolution}-${settings.customWidth}x${settings.customHeight}-${settings.fps}-${settings.bitrateKbps}-${settings.codec}-${settings.echoCanceler}-${settings.noiseSuppressor}-${settings.rotation}-${facing.name}"
+        "${settings.resolution}-${settings.customResolution}-${settings.customWidth}x${settings.customHeight}-${settings.fps}-${settings.bitrateKbps}-${settings.codec}-${settings.keyframeSec}-${settings.echoCanceler}-${settings.noiseSuppressor}-${settings.rotation}-${facing.name}"
 
     fun prepareStream(): Boolean {
         if (!hasPermissions) return false
@@ -487,7 +491,9 @@ fun LiveScreen(
         val audioOk = rtmpCamera.prepareAudio(
             128 * 1024, 44100, true, settings.echoCanceler, settings.noiseSuppressor
         )
-        val videoOk = rtmpCamera.prepareVideo(w, h, settings.fps, settings.bitrateKbps * 1000, 2, rotation)
+        val videoOk = rtmpCamera.prepareVideo(
+            w, h, settings.fps, settings.bitrateKbps * 1000, settings.keyframeSec, rotation
+        )
         if (!audioOk || !videoOk) {
             status = "Prepare failed - try 720p / lower bitrate"
             preparedKey = null
@@ -752,9 +758,10 @@ fun LiveScreen(
         runCatching { rtmpCamera.setExposure(settings.exposure) }
     }
 
-    LaunchedEffect(settings.autoFocus) {
+    LaunchedEffect(settings.autoFocus, settings.focusMode) {
         runCatching {
-            if (settings.autoFocus) rtmpCamera.enableAutoFocus() else rtmpCamera.disableAutoFocus()
+            if (settings.autoFocus && settings.focusMode == "AF") rtmpCamera.enableAutoFocus()
+            else rtmpCamera.disableAutoFocus()
         }
     }
 

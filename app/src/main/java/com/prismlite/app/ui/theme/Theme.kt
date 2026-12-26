@@ -6,14 +6,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val PrismColors = darkColorScheme(
-    primary = PrismPink,
-    onPrimary = Color.White,
-    secondary = PrismViolet,
-    onSecondary = Color.White,
+    primary = PrismAccent,
+    onPrimary = Color.Black,
+    secondary = PrismAccent,
+    onSecondary = Color.Black,
     background = PrismBg,
-    onBackground = Color.White,
+    onBackground = PrismText,
     surface = PrismSurface,
-    onSurface = Color.White,
+    onSurface = PrismText,
     surfaceVariant = PrismSurfaceVariant,
     onSurfaceVariant = PrismMuted,
     outline = PrismOutline
