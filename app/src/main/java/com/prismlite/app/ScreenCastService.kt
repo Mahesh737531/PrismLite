@@ -173,9 +173,23 @@ class ScreenCastService : Service(), ConnectChecker {
             } else {
                 stream.changeAudioSource(MicrophoneSource())
             }
+            val real = displayMetricsReal()
+            val landscapeNow = real.widthPixels > real.heightPixels
+            isLandscape = landscapeNow
+            val shortSide = minOf(real.widthPixels, real.heightPixels).toFloat()
+            val longSide = maxOf(real.widthPixels, real.heightPixels).toFloat()
+            val targetShort = when (resolution) {
+                "720p" -> 720f
+                "1440p" -> 1440f
+                else -> 1080f
+            }
+            val scale = targetShort / shortSide
+            val calcWidth = ((longSide * scale).toInt() / 2) * 2
+            val calcHeight = ((shortSide * scale).toInt() / 2) * 2
+            val calcRotation = if (landscapeNow) 0 else 90
             val videoOk = stream.prepareVideo(
-                width = width, height = height, bitrate = bitrate, fps = fps,
-                iFrameInterval = 2, rotation = rotation
+                width = calcWidth, height = calcHeight, bitrate = bitrate, fps = fps,
+                iFrameInterval = 2, rotation = calcRotation
             )
             val audioOk = stream.prepareAudio(
                 sampleRate = 44100, isStereo = true, bitrate = 128 * 1024,
@@ -195,16 +209,29 @@ class ScreenCastService : Service(), ConnectChecker {
         }
     }
 
+    private fun displayMetricsReal(): DisplayMetrics {
+        val out = DisplayMetrics()
+        runCatching {
+            val manager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
+            val display = manager.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            @Suppress("DEPRECATION")
+            display?.getRealMetrics(out)
+        }
+        if (out.widthPixels <= 0 || out.heightPixels <= 0) {
+            out.setTo(resources.displayMetrics)
+        }
+        return out
+    }
+
     private fun registerDisplayListener() {
-        val dm = resources.displayMetrics
-        isLandscape = dm.widthPixels > dm.heightPixels
+        isLandscape = displayMetricsReal().let { it.widthPixels > it.heightPixels }
         if (displayListener != null) return
         val manager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) {}
             override fun onDisplayRemoved(displayId: Int) {}
             override fun onDisplayChanged(displayId: Int) {
-                val metrics = resources.displayMetrics
+                val metrics = displayMetricsReal()
                 val landscapeNow = metrics.widthPixels > metrics.heightPixels
                 if (isLandscape != null && isLandscape != landscapeNow) {
                     isLandscape = landscapeNow
