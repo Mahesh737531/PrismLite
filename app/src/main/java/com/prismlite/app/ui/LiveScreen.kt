@@ -118,6 +118,7 @@ import com.prismlite.app.model.RECONNECT_DELAY_OPTIONS
 import com.prismlite.app.model.ROTATION_OPTIONS
 import com.prismlite.app.model.StreamProfile
 import com.prismlite.app.model.SCREEN_AUDIO_OPTIONS
+import com.prismlite.app.model.SCREEN_ORIENTATION_OPTIONS
 import com.prismlite.app.model.CODEC_OPTIONS
 import com.prismlite.app.model.COUNTDOWN_OPTIONS
 import com.prismlite.app.model.FILTER_OPTIONS
@@ -586,7 +587,27 @@ fun LiveScreen(
                 status = "URL must start with rtmp://, rtsp:// or srt://"
             } else {
                 runCatching { if (rtmpCamera.isOnPreview) rtmpCamera.stopPreview() }
-                val (w, h) = currentSize()
+                val dm = context.resources.displayMetrics
+                val dw = dm.widthPixels
+                val dh = dm.heightPixels
+                val landscape = when (settings.screenOrientation) {
+                    "landscape" -> true
+                    "portrait" -> false
+                    else -> dw > dh
+                }
+                val shortSide = minOf(dw, dh).toFloat()
+                val longSide = maxOf(dw, dh).toFloat()
+                val targetShort = when (settings.resolution) {
+                    "720p" -> 720f
+                    "1440p" -> 1440f
+                    else -> 1080f
+                }
+                val scale = targetShort / shortSide
+                val longPx = ((longSide * scale).toInt() / 2) * 2
+                val shortPx = ((shortSide * scale).toInt() / 2) * 2
+                val w = longPx
+                val h = shortPx
+                val screenRotation = if (landscape) 0 else 90
                 val intent = Intent(context, ScreenCastService::class.java).apply {
                     action = ScreenCastService.ACTION_START
                     putExtra(ScreenCastService.EXTRA_RESULT_CODE, result.resultCode)
@@ -598,7 +619,7 @@ fun LiveScreen(
                     putExtra(ScreenCastService.EXTRA_BITRATE, settings.bitrateKbps * 1000)
                     putExtra(ScreenCastService.EXTRA_CODEC, settings.codec)
                     putExtra(ScreenCastService.EXTRA_SCREEN_AUDIO, settings.screenAudio)
-                    putExtra(ScreenCastService.EXTRA_ROTATION, settings.rotation)
+                    putExtra(ScreenCastService.EXTRA_ROTATION, screenRotation)
                 }
                 ContextCompat.startForegroundService(context, intent)
                 screenMode = true
@@ -1499,6 +1520,18 @@ private fun StreamSettingsSheet(
                 FilterChip(
                     selected = settings.screenAudio == option,
                     onClick = { onSettingsChange(settings.copy(screenAudio = option)) },
+                    label = { Text(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        Text("Screen cast orientation", color = PrismMuted, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SCREEN_ORIENTATION_OPTIONS.forEach { option ->
+                FilterChip(
+                    selected = settings.screenOrientation == option,
+                    onClick = { onSettingsChange(settings.copy(screenOrientation = option)) },
                     label = { Text(option) }
                 )
             }

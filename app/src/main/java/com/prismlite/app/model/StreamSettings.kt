@@ -48,7 +48,8 @@ data class StreamSettings(
     val showTimer: Boolean = false,
     val multiEnabled: Boolean = false,
     val multiUrl: String = "",
-    val multiKey: String = ""
+    val multiKey: String = "",
+    val screenOrientation: String = "auto"
 )
 
 val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
@@ -69,3 +70,4 @@ val RECONNECT_DELAY_OPTIONS = listOf(2, 5, 10)
 val PROTOCOL_OPTIONS = listOf("RTMP", "RTSP", "SRT")
 val MAX_RECORDINGS_OPTIONS = listOf(0, 5, 10, 20)
 val LOW_BATTERY_OPTIONS = listOf(0, 15, 20, 30)
+val SCREEN_ORIENTATION_OPTIONS = listOf("auto", "portrait", "landscape")

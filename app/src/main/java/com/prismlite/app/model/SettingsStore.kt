@@ -55,7 +55,8 @@ object SettingsStore {
             showTimer = p.getBoolean("showTimer", false),
             multiEnabled = p.getBoolean("multiEnabled", false),
             multiUrl = p.getString("multiUrl", "") ?: "",
-            multiKey = p.getString("multiKey", "") ?: ""
+            multiKey = p.getString("multiKey", "") ?: "",
+            screenOrientation = p.getString("screenOrientation", "auto") ?: "auto"
         )
     }
 
@@ -109,6 +110,7 @@ object SettingsStore {
             .putBoolean("multiEnabled", s.multiEnabled)
             .putString("multiUrl", s.multiUrl)
             .putString("multiKey", s.multiKey)
+            .putString("screenOrientation", s.screenOrientation)
             .apply()
     }
 }
