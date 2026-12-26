@@ -49,23 +49,10 @@ data class StreamSettings(
     val multiEnabled: Boolean = false,
     val multiUrl: String = "",
     val multiKey: String = "",
-    val screenOrientation: String = "auto",
-    val keyframeSec: Int = 2,
-    val videoQuality: String = "Adaptive",
-    val streamName: String = "KICK",
-    val aspectRatio: String = "16:9",
-    val mode: String = "camera",
-    val focusMode: String = "AF",
-    val screensaverOn: Boolean = false,
-    val screensaverStyle: String = "STREAM STARTING SOON",
-    val useLiveStatusIndicator: Boolean = true,
-    val bluetoothMic: Boolean = false,
-    val useAccessibilityMic: Boolean = false,
-    val saveLiveVideo: Boolean = false,
-    val chromaKey: Boolean = false
+    val screenOrientation: String = "auto"
 )
 
-val RESOLUTION_OPTIONS = listOf("1440p", "1080p", "720p", "480p", "360p")
+val RESOLUTION_OPTIONS = listOf("720p", "1080p", "1440p")
 val FPS_OPTIONS = listOf(15, 24, 30, 60)
 val CODEC_OPTIONS = listOf("H264", "H265")
 val FILTER_OPTIONS = listOf(
@@ -84,9 +71,3 @@ val PROTOCOL_OPTIONS = listOf("RTMP", "RTSP", "SRT")
 val MAX_RECORDINGS_OPTIONS = listOf(0, 5, 10, 20)
 val LOW_BATTERY_OPTIONS = listOf(0, 15, 20, 30)
 val SCREEN_ORIENTATION_OPTIONS = listOf("auto", "portrait", "landscape")
-val KEYFRAME_OPTIONS = listOf(1, 2, 3)
-val VIDEO_QUALITY_OPTIONS = listOf("Adaptive", "Fixed")
-val ASPECT_OPTIONS = listOf("16:9", "9:16")
-val MODE_OPTIONS = listOf("screen", "camera", "vtuber")
-val FOCUS_OPTIONS = listOf("AF", "MF")
-val SCREENSAVER_STYLES = listOf("STREAM STARTING SOON", "Be Right Back", "BRB", "COME BACK SOON")

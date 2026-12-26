@@ -56,21 +56,7 @@ object SettingsStore {
             multiEnabled = p.getBoolean("multiEnabled", false),
             multiUrl = p.getString("multiUrl", "") ?: "",
             multiKey = p.getString("multiKey", "") ?: "",
-            screenOrientation = p.getString("screenOrientation", "auto") ?: "auto",
-            keyframeSec = p.getInt("keyframeSec", 2),
-            videoQuality = p.getString("videoQuality", "Adaptive") ?: "Adaptive",
-            streamName = p.getString("streamName", "KICK") ?: "KICK",
-            aspectRatio = p.getString("aspectRatio", "16:9") ?: "16:9",
-            mode = p.getString("mode", "camera") ?: "camera",
-            focusMode = p.getString("focusMode", "AF") ?: "AF",
-            screensaverOn = p.getBoolean("screensaverOn", false),
-            screensaverStyle = p.getString("screensaverStyle", "STREAM STARTING SOON")
-                ?: "STREAM STARTING SOON",
-            useLiveStatusIndicator = p.getBoolean("useLiveStatusIndicator", true),
-            bluetoothMic = p.getBoolean("bluetoothMic", false),
-            useAccessibilityMic = p.getBoolean("useAccessibilityMic", false),
-            saveLiveVideo = p.getBoolean("saveLiveVideo", false),
-            chromaKey = p.getBoolean("chromaKey", false)
+            screenOrientation = p.getString("screenOrientation", "auto") ?: "auto"
         )
     }
 
@@ -125,19 +111,6 @@ object SettingsStore {
             .putString("multiUrl", s.multiUrl)
             .putString("multiKey", s.multiKey)
             .putString("screenOrientation", s.screenOrientation)
-            .putInt("keyframeSec", s.keyframeSec)
-            .putString("videoQuality", s.videoQuality)
-            .putString("streamName", s.streamName)
-            .putString("aspectRatio", s.aspectRatio)
-            .putString("mode", s.mode)
-            .putString("focusMode", s.focusMode)
-            .putBoolean("screensaverOn", s.screensaverOn)
-            .putString("screensaverStyle", s.screensaverStyle)
-            .putBoolean("useLiveStatusIndicator", s.useLiveStatusIndicator)
-            .putBoolean("bluetoothMic", s.bluetoothMic)
-            .putBoolean("useAccessibilityMic", s.useAccessibilityMic)
-            .putBoolean("saveLiveVideo", s.saveLiveVideo)
-            .putBoolean("chromaKey", s.chromaKey)
             .apply()
     }
 }

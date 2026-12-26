@@ -38,15 +38,9 @@ fun PrismApp(initialScreen: String? = null) {
     Surface(color = MaterialTheme.colorScheme.background) {
         when (screen) {
             Screen.HOME -> HomeScreen(
-                settings = settings,
-                onSettingsChange = updateSettings,
                 onOpen = { screen = it },
                 onProfile = { profile ->
                     updateSettings(settings.copy(rtmpUrl = profile.url, streamKey = profile.key))
-                    screen = Screen.LIVE
-                },
-                onGoLive = {
-                    updateSettings(settings.copy(saveLiveVideo = settings.autoRecord))
                     screen = Screen.LIVE
                 }
             )
