@@ -24,10 +24,15 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +40,7 @@ import com.prismlite.app.model.ASPECT_OPTIONS
 import com.prismlite.app.model.FPS_OPTIONS
 import com.prismlite.app.model.KEYFRAME_OPTIONS
 import com.prismlite.app.model.RESOLUTION_OPTIONS
+import com.prismlite.app.model.ProfileStore
 import com.prismlite.app.model.StreamProfile
 import com.prismlite.app.model.StreamSettings
 import com.prismlite.app.model.VIDEO_QUALITY_OPTIONS
@@ -302,10 +308,8 @@ fun MyChannelsScreen(
     onDismiss: () -> Unit,
     onAddChannel: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var channels by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(com.prismlite.app.model.ProfileStore.list(context))
-    }
+    val context = LocalContext.current
+    var channels by remember { mutableStateOf(ProfileStore.list(context)) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -381,8 +385,8 @@ fun MyChannelsScreen(
                         color = PrismAccent,
                         fontSize = 12.sp,
                         modifier = Modifier.clickable {
-                            com.prismlite.app.model.ProfileStore.remove(context, channel)
-                            channels = com.prismlite.app.model.ProfileStore.list(context)
+                            ProfileStore.remove(context, channel)
+                            channels = ProfileStore.list(context)
                         }
                     )
                 }
